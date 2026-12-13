@@ -1,7 +1,7 @@
 # PANDU
 
 **Pemetaan Arah & Navigasi Darurat Utama.** PWA mobile-first untuk tanggap darurat erupsi
-Gunung Semeru (sektor tenggara). Repositori ini hanya **frontend**.
+Gunung Semeru. Repositori ini hanya **frontend**.
 
 > Aplikasi ini bukan kanal peringatan resmi PVMBG. Seluruh data bawaan adalah **data contoh**.
 

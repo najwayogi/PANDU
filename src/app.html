@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="id">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="text-scale" content="scale" />
+		<meta name="color-scheme" content="light dark" />
+		<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#0B1411" media="(prefers-color-scheme: dark)" />
+		<!-- Terapkan tema sebelum halaman digambar agar tidak berkedip. -->
+		<script>
+			try {
+				var s = JSON.parse(localStorage.getItem('pandu.settings')) || {};
+				var d = document.documentElement;
+				if (s.theme === 'light' || s.theme === 'dark') d.dataset.theme = s.theme;
+				if (s.contrast === true) d.dataset.contrast = 'high';
+				if (s.textSize === 'large' || s.textSize === 'xlarge') d.dataset.textSize = s.textSize;
+			} catch (e) {}
+		</script>
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

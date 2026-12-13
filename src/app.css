@@ -1,0 +1,310 @@
+/* Design tokens PANDU. Satu warna = satu makna. */
+:root {
+	color-scheme: light;
+
+	--bg: #ffffff;
+	--surface: #f4f8f6;
+	--border: #c9d8d0;
+	--text: #0b1220;
+	--text-2: #3d4a5c;
+	--primary: #0b7a55;
+	--primary-hover: #086245;
+	--on-primary: #ffffff;
+	--primary-tint: #e8f5ee;
+	--estimate: #5b2e91;
+
+	--radius-card: 24px;
+	--radius-inner: 16px;
+	--radius-icon: 20px;
+	--radius-pill: 999px;
+	--shadow-card: 0 1px 2px rgba(11, 18, 32, 0.06), 0 6px 18px rgba(11, 18, 32, 0.06);
+
+	/* Status gunung (konvensi PVMBG). Selalu bersama teks level dan ikon. */
+	--status-1-bg: #1b7a34;
+	--status-1-fg: #ffffff;
+	--status-2-bg: #ffd60a;
+	--status-2-fg: #0b1220;
+	--status-3-bg: #ff8a00;
+	--status-3-fg: #0b1220;
+	--status-4-bg: #c4161c;
+	--status-4-fg: #ffffff;
+
+	/* Kawasan Rawan Bencana (warna Badan Geologi), hanya untuk zona peta. */
+	--krb-3: #d6125e;
+	--krb-2: #f4a6c8;
+	--krb-1: #ffe600;
+
+	/* Peta: latar abu (abu vulkanik) dan warna "Anda" (posisi dan arah). */
+	--map-bg: #e4e7e6;
+	--map-user: #1463d6;
+
+	/* Tata letak */
+	--gap: 14px;
+	--card-pad: 18px;
+	--tap: 48px;
+	--button-h: 52px;
+	--nav-h: 68px;
+	--nav-margin: 12px;
+	--column: 560px;
+
+	--font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--text-scale: 1;
+}
+
+/* Tema gelap: otomatis mengikuti perangkat, kecuali pengguna memilih "terang". */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #0b1411;
+		--surface: #14201b;
+		--border: #2a3d35;
+		--text: #f1f7f4;
+		--text-2: #b4c4bc;
+		--primary: #3ddc97;
+		--primary-hover: #63e5ae;
+		--on-primary: #06140e;
+		--primary-tint: #173226;
+		--estimate: #cdb6ff;
+		--map-bg: #27302d;
+		--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.3);
+	}
+}
+
+/* Tema gelap yang dipilih manual (nilai sama dengan blok di atas). */
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--map-bg: #27302d;
+	--bg: #0b1411;
+	--surface: #14201b;
+	--border: #2a3d35;
+	--text: #f1f7f4;
+	--text-2: #b4c4bc;
+	--primary: #3ddc97;
+	--primary-hover: #63e5ae;
+	--on-primary: #06140e;
+	--primary-tint: #173226;
+	--estimate: #cdb6ff;
+	--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* Kontras tinggi: teks dan garis dipertegas; warna status tidak diubah. */
+:root[data-contrast='high'] {
+	--border: #3d4a5c;
+	--text: #000000;
+	--text-2: #0b1220;
+	--surface: #ffffff;
+	--primary: #055c40;
+	--primary-hover: #03452f;
+	--estimate: #43196f;
+	--shadow-card: none;
+}
+@media (prefers-color-scheme: dark) {
+	:root[data-contrast='high']:not([data-theme='light']) {
+		--bg: #000000;
+		--surface: #000000;
+		--border: #b4c4bc;
+		--text: #ffffff;
+		--text-2: #f1f7f4;
+		--primary: #6bf0b8;
+		--primary-hover: #95f5cc;
+		--estimate: #e2d3ff;
+	}
+}
+:root[data-contrast='high'][data-theme='dark'] {
+	--bg: #000000;
+	--surface: #000000;
+	--border: #b4c4bc;
+	--text: #ffffff;
+	--text-2: #f1f7f4;
+	--primary: #6bf0b8;
+	--primary-hover: #95f5cc;
+	--estimate: #e2d3ff;
+}
+
+/* Ukuran teks dari pengaturan. */
+:root[data-text-size='large'] {
+	--text-scale: 1.125;
+}
+:root[data-text-size='xlarge'] {
+	--text-scale: 1.25;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	font-size: calc(100% * var(--text-scale));
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font-family: var(--font);
+	font-size: 1rem;
+	line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+	margin: 0;
+	font-weight: 800;
+	line-height: 1.2;
+}
+h1 {
+	font-size: 1.625rem;
+}
+h2 {
+	font-size: 1.125rem;
+}
+h3 {
+	font-size: 1rem;
+}
+p {
+	margin: 0;
+}
+
+a {
+	color: var(--primary);
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}
+
+svg {
+	flex: none;
+}
+
+:focus-visible {
+	outline: 3px solid var(--primary);
+	outline-offset: 2px;
+}
+
+select,
+input:not([type='checkbox'], [type='radio']),
+textarea {
+	min-height: var(--tap);
+}
+select,
+input:not([type='checkbox'], [type='radio'], [type='range']),
+textarea {
+	padding: 0 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-inner);
+	background: var(--bg);
+}
+textarea {
+	padding-block: 12px;
+}
+
+/* Kartu */
+.card {
+	background: var(--bg);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	box-shadow: var(--shadow-card);
+	padding: var(--card-pad);
+}
+.card-inner {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-inner);
+	padding: 12px 14px;
+}
+.stack {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+}
+
+/* Tombol */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: var(--button-h);
+	padding: 0 22px;
+	border: 2px solid transparent;
+	border-radius: var(--radius-pill);
+	background: var(--primary);
+	color: var(--on-primary);
+	font-weight: 700;
+	text-align: center;
+	text-decoration: none;
+	cursor: pointer;
+}
+.btn:hover {
+	background: var(--primary-hover);
+}
+.btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+.btn-secondary {
+	background: transparent;
+	border-color: var(--border);
+	color: var(--text);
+}
+.btn-secondary:hover {
+	background: var(--primary-tint);
+}
+.btn-block {
+	width: 100%;
+}
+
+/* Chip */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 12px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-pill);
+	background: var(--surface);
+	color: var(--text);
+	font-size: 0.875rem;
+	font-weight: 600;
+	line-height: 1.4;
+}
+/* Data contoh / estimasi: garis putus-putus + warna estimasi. */
+.chip-estimate {
+	border: 1.5px dashed var(--estimate);
+	background: transparent;
+	color: var(--estimate);
+}
+
+.muted {
+	color: var(--text-2);
+	font-size: 0.875rem;
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}

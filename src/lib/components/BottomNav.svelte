@@ -8,7 +8,14 @@
 		href: string;
 		label: string;
 		icon: Component<{ width?: string; height?: string; 'aria-hidden'?: 'true' }>;
+		/** Halaman lain yang termasuk tab ini. */
+		also?: string[];
 	}
+
+	export const isActive = (item: NavItem, current: string) =>
+		[item.href, ...(item.also ?? [])].some(
+			(href) => current === href || current.startsWith(`${href}/`)
+		);
 
 	export const wargaNav: NavItem[] = [
 		{ href: '/beranda', label: 'Beranda', icon: House },
@@ -24,7 +31,7 @@
 <nav aria-label="Menu utama">
 	<ul>
 		{#each items as item (item.href)}
-			{@const active = current === item.href || current.startsWith(`${item.href}/`)}
+			{@const active = isActive(item, current)}
 			<li>
 				<a href={item.href} aria-current={active ? 'page' : undefined}>
 					<item.icon width="24" height="24" aria-hidden="true" />

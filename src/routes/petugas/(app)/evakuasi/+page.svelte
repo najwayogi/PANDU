@@ -25,6 +25,10 @@
 				? 'Diurutkan menurut prioritas zona: KRB III, lalu II, lalu I.'
 				: 'Atur kapasitas maksimal dan jumlah pengungsi tiap pos.'}
 		</p>
+		<p class="muted">
+			Catatan di layar ini belum masuk dashboard operator. Untuk lokasi yang ditugaskan, catat di
+			tab Tugas.
+		</p>
 	</div>
 
 	<div class="switch" role="group" aria-label="Tampilan evakuasi">

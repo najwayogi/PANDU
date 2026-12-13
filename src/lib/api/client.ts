@@ -5,12 +5,22 @@
 import { distanceKm } from '#lib/utils/geo.ts';
 import { config } from './config.ts';
 import { httpApi } from './http.ts';
+import { subscribe } from './live.ts';
+import { simulateIncoming } from './mock-lapangan.ts';
 import { mockApi } from './mock.ts';
 import type { LatLng, PanduApi, Shelter } from './types.ts';
 
 const api: PanduApi = config.useMock ? mockApi : httpApi;
 
 export const isMock = config.useMock;
+
+/** Berlangganan perubahan; mengembalikan fungsi untuk berhenti. */
+export const subscribeChanges = (onChange: () => void) =>
+	subscribe(
+		config.useMock
+			? { onChange, beforePoll: simulateIncoming }
+			: { onChange, streamUrl: `${config.apiBase}/stream` }
+	);
 
 export const {
 	getVolcanoStatus,

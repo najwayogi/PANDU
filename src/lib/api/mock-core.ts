@@ -12,6 +12,8 @@ export interface MockScenario {
 	stale: boolean;
 	error: boolean;
 	sessionExpired: boolean;
+	/** `false` = matikan simulasi perubahan masuk. */
+	live?: boolean;
 }
 
 export const defaultScenario: MockScenario = {

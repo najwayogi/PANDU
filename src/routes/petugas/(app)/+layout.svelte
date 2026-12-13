@@ -3,33 +3,38 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
-	import BottomNav, { type NavItem } from '#lib/components/BottomNav.svelte';
+	import BottomNav, { isActive, type NavItem } from '#lib/components/BottomNav.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
+	import { subscribeChanges } from '#lib/api/client.ts';
 	import { config } from '#lib/api/config.ts';
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { network } from '#lib/stores/online.svelte.ts';
 	import { petugas } from '#lib/stores/petugas.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
 	import { titik } from '#lib/stores/titik.svelte.ts';
+	import { tugas } from '#lib/stores/tugas.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { isStale } from '#lib/utils/time.ts';
-	import ClipboardCheck from '~icons/lucide/clipboard-check';
+	import ClipboardList from '~icons/lucide/clipboard-list';
+	import House from '~icons/lucide/house';
 	import LogOut from '~icons/lucide/log-out';
 	import Map from '~icons/lucide/map';
-	import MapPin from '~icons/lucide/map-pin';
-	import MessageCircle from '~icons/lucide/message-circle';
 	import RefreshCw from '~icons/lucide/refresh-cw';
-	import Users from '~icons/lucide/users';
+	import Wrench from '~icons/lucide/wrench';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
 	const items: NavItem[] = [
+		{ href: '/petugas/beranda', label: 'Beranda', icon: House },
 		{ href: '/petugas/peta', label: 'Peta', icon: Map },
-		{ href: '/petugas/evakuasi', label: 'Evakuasi', icon: Users },
-		{ href: '/petugas/lokasi', label: 'Lokasi', icon: MapPin },
-		{ href: '/petugas/sop', label: 'SOP', icon: ClipboardCheck },
-		{ href: '/petugas/pesan', label: 'Kirim Pesan', icon: MessageCircle }
+		{ href: '/petugas/tugas', label: 'Tugas', icon: ClipboardList },
+		{
+			href: '/petugas/alat',
+			label: 'Alat',
+			icon: Wrench,
+			also: ['/petugas/sop', '/petugas/pesan', '/petugas/evakuasi', '/petugas/lokasi']
+		}
 	];
 
 	let confirming = $state(false);
@@ -42,17 +47,11 @@
 
 	function refresh() {
 		void petugas.sync();
-		if (titik.role === 'petugas') void titik.sync();
-		else void titik.open('petugas');
+		void tugas.sync();
 		void warga.loadStatus();
 	}
 
-	onMount(() => {
-		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible') refresh();
-		}, 30_000);
-		return () => clearInterval(timer);
-	});
+	onMount(() => subscribeChanges(refresh));
 
 	// Muat saat pertama dibuka dan setiap sambungan berubah (antrean dikirim saat kembali online).
 	$effect(() => {
@@ -65,6 +64,7 @@
 		if (session.isValid(clock.now)) return;
 		petugas.forget();
 		titik.forget();
+		tugas.forget();
 		void goto(session.expired ? '/masuk?sesi=habis' : '/masuk', { replace: true });
 	});
 
@@ -72,6 +72,7 @@
 		confirming = false;
 		petugas.forget();
 		titik.forget();
+		tugas.forget();
 		await session.signOut();
 	}
 </script>
@@ -84,7 +85,7 @@
 			<p class="brand">PANDU Petugas</p>
 			<nav aria-label="Menu petugas">
 				{#each items as item (item.href)}
-					<a href={item.href} aria-current={page.url.pathname === item.href ? 'page' : undefined}>
+					<a href={item.href} aria-current={isActive(item, page.url.pathname) ? 'page' : undefined}>
 						<item.icon width="22" height="22" aria-hidden="true" />
 						{item.label}
 					</a>

@@ -26,7 +26,8 @@ class LocationStore {
 	gps = $state<(LatLng & { accuracy: number }) | null>(null);
 	gpsStatus = $state<GpsStatus>('idle');
 	pickerOpen = $state(false);
-	#watch: number | null = null;
+	/** Permintaan GPS terbaru; jawaban dari permintaan lama diabaikan. */
+	#request = 0;
 
 	desa = $derived(desaList.find((item) => item.id === this.desaId) ?? null);
 	position: LatLng | null = $derived(this.mode === 'manual' ? this.desa : this.gps);
@@ -57,42 +58,25 @@ class LocationStore {
 		}
 	}
 
-	/** Aman dipanggil berkali-kali. GPS tetap bekerja tanpa internet. */
+	/**
+	 * Ambil posisi satu kali (hemat baterai, tidak dipantau terus). Aman dipanggil berkali-kali.
+	 * GPS tetap bekerja tanpa internet.
+	 */
 	start() {
-		if (this.mode !== 'gps' || this.#watch !== null) return;
-		if (!('geolocation' in navigator)) {
-			this.gpsStatus = 'unavailable';
-			return;
-		}
-		this.gpsStatus = 'locating';
-		this.#watch = navigator.geolocation.watchPosition(
-			({ coords }) => {
-				this.gps = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
-				this.gpsStatus = 'ok';
-			},
-			(error) => {
-				if (error.code === error.PERMISSION_DENIED) {
-					this.gps = null;
-					this.gpsStatus = 'denied';
-					this.#stop();
-				} else if (!this.gps) {
-					this.gpsStatus = 'unavailable';
-				}
-			},
-			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 }
-		);
+		if (this.mode !== 'gps' || this.gps || this.gpsStatus === 'locating') return;
+		this.#locate();
 	}
 
+	/** Dipanggil oleh tombol: selalu mengambil posisi terbaru. */
 	useGps() {
-		this.#stop();
 		this.mode = 'gps';
 		this.#save();
-		this.start();
+		this.#locate();
 	}
 
 	chooseDesa(id: string) {
 		if (!desaList.some((item) => item.id === id)) return;
-		this.#stop();
+		this.#request++;
 		this.gps = null;
 		this.gpsStatus = 'idle';
 		this.desaId = id;
@@ -100,9 +84,30 @@ class LocationStore {
 		this.#save();
 	}
 
-	#stop() {
-		if (this.#watch !== null) navigator.geolocation.clearWatch(this.#watch);
-		this.#watch = null;
+	#locate() {
+		if (!('geolocation' in navigator)) {
+			this.gpsStatus = 'unavailable';
+			return;
+		}
+		const request = ++this.#request;
+		this.gpsStatus = 'locating';
+		navigator.geolocation.getCurrentPosition(
+			({ coords }) => {
+				if (request !== this.#request) return;
+				this.gps = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+				this.gpsStatus = 'ok';
+			},
+			(error) => {
+				if (request !== this.#request) return;
+				if (error.code === error.PERMISSION_DENIED) {
+					this.gps = null;
+					this.gpsStatus = 'denied';
+				} else {
+					this.gpsStatus = this.gps ? 'ok' : 'unavailable';
+				}
+			},
+			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 }
+		);
 	}
 
 	#save() {

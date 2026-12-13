@@ -1,10 +1,21 @@
 /** Aturan pengiriman antrean offline. Tidak ada catatan yang hilang diam-diam. */
-import { ApiError, type ApiErrorCode, type NewPoint, type NewPointProposal, type PointPatch } from '#lib/api/types.ts';
+import {
+	ApiError,
+	type ApiErrorCode,
+	type LocationState,
+	type NewEvacuationEvent,
+	type NewPoint,
+	type NewPointProposal,
+	type PointPatch
+} from '#lib/api/types.ts';
 
 export type QueuedAction =
 	| { kind: 'tambah'; point: NewPoint }
 	| { kind: 'usul'; proposal: NewPointProposal }
-	| { kind: 'ubah'; pointId: string; patch: PointPatch; ifVersion: number };
+	| { kind: 'ubah'; pointId: string; patch: PointPatch; ifVersion: number }
+	| { kind: 'evakuasi'; event: NewEvacuationEvent }
+	| { kind: 'status'; locationId: string; status: LocationState; capturedAt: string }
+	| { kind: 'terima'; target: 'penugasan' | 'instruksi'; targetId: string };
 
 export interface QueueItem {
 	id: string;
@@ -41,6 +52,22 @@ export async function flushQueue(
 		}
 	}
 	return result;
+}
+
+/** Judul singkat untuk daftar "Gagal dikirim". */
+export function describeAction(action: QueuedAction): string {
+	switch (action.kind) {
+		case 'tambah':
+			return `Titik baru: ${action.point.name}`;
+		case 'evakuasi':
+			return `Catatan evakuasi ${action.event.delta > 0 ? '+' : ''}${action.event.delta}`;
+		case 'status':
+			return 'Status lokasi';
+		case 'terima':
+			return action.target === 'penugasan' ? 'Terima penugasan' : 'Konfirmasi instruksi';
+		default:
+			return 'Perubahan titik';
+	}
 }
 
 export function describeResult({ sent, failed }: FlushResult): string {

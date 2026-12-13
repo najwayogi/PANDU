@@ -22,6 +22,7 @@ import {
 	guarded,
 	minutesAgo,
 	requireActor,
+	scenario,
 	respond,
 	type Actor
 } from './mock-core.ts';
@@ -124,6 +125,39 @@ function seed(): Db {
 		accounts: seedAccounts(),
 		settings: defaultSettings()
 	};
+}
+
+const SIMULATED_MAX = 10;
+
+/**
+ * Meniru perubahan yang masuk dari petugas lain: sinkron, lalu sesekali satu catatan evakuasi
+ * bertanda "[Contoh]" (paling banyak 10). Matikan dengan `"live": false` pada kunci `pandu.mock`.
+ */
+export function simulateIncoming(): void {
+	if (scenario().live === false) return;
+	const db = readDb();
+	if (db.accounts['petugas-a']?.state !== 'aktif') return;
+	db.presence['petugas-a'] = { name: db.accounts['petugas-a'].name, lastSyncAt: now() };
+	const simulated = db.events.filter((event) => event.id.startsWith('sim-'));
+	const last = simulated.at(-1)?.serverAt;
+	const desa = Object.values(db.points).find((p) => p.type === 'desa' && p.status === 'aktif');
+	if (
+		desa &&
+		simulated.length < SIMULATED_MAX &&
+		(!last || Date.now() - Date.parse(last) >= 60_000)
+	) {
+		db.events.push({
+			id: `sim-${simulated.length}`,
+			locationId: desa.id,
+			delta: 1,
+			byUserId: 'petugas-a',
+			capturedAt: now(),
+			serverAt: now(),
+			note: '[Contoh] catatan simulasi',
+			syncState: 'synced'
+		});
+	}
+	writeStorage(DB_KEY, db);
 }
 
 const isDb = (v: unknown): v is Db | null => typeof v === 'object' && v !== null && 'points' in v;
@@ -232,6 +266,15 @@ function receipt(db: Db, localId: string): ReportReceipt | undefined {
 	const state =
 		point.status === 'menunggu' ? 'terkirim' : point.status === 'ditolak' ? 'ditolak' : 'diterima';
 	return { localId, state, expiresAt: point.expiresAt };
+}
+
+/** Petugas hanya memuat data lokasi yang ditugaskan kepadanya. */
+function visibleTo<T>(db: Db, actor: Actor, locationId: (item: T) => string) {
+	if (actor.role === 'operator') return () => true;
+	const mine = new Set(
+		db.assignments.filter((a) => a.userId === actor.userId).flatMap((a) => a.locationIds)
+	);
+	return (item: T) => mine.has(locationId(item));
 }
 
 const receiptOrder: ReceiptState[] = ['terkirim', 'terbaca', 'diterima'];
@@ -566,7 +609,11 @@ export const fieldMock: Pick<PanduApi, FieldMethods> = {
 		),
 
 	listEvacuationEvents: (query) =>
-		guarded(() => delta(readDb().events, (event) => event.serverAt!, query)),
+		guarded((_, actor) => {
+			const db = readDb();
+			const events = db.events.filter(visibleTo(db, actor, (event) => event.locationId));
+			return delta(events, (event) => event.serverAt!, query);
+		}),
 
 	setLocationStatus: (locationId, status) =>
 		guarded((_, actor) =>
@@ -593,7 +640,13 @@ export const fieldMock: Pick<PanduApi, FieldMethods> = {
 		),
 
 	listLocationStatuses: (query) =>
-		guarded(() => delta(Object.values(readDb().statuses), (item) => item.updatedAt, query)),
+		guarded((_, actor) => {
+			const db = readDb();
+			const items = Object.values(db.statuses).filter(
+				visibleTo(db, actor, (item) => item.locationId)
+			);
+			return delta(items, (item) => item.updatedAt, query);
+		}),
 
 	listPresence: () =>
 		guarded(

@@ -2,7 +2,7 @@
 	import { config } from '#lib/api/config.ts';
 	import type { HambatanKind, LatLng } from '#lib/api/types.ts';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
-	import MapView from '#lib/components/MapView.svelte';
+	import PetaPilih from '#lib/components/PetaPilih.svelte';
 	import SmsReportButton from '#lib/components/SmsReportButton.svelte';
 	import { desaList } from '#lib/data/desa.ts';
 	import { clock } from '#lib/stores/clock.svelte.ts';
@@ -24,6 +24,7 @@
 	let anchor = $state<LatLng | null>(null);
 	let error = $state('');
 	let saving = $state(false);
+	let picking = $state(false);
 	let sentId = $state('');
 
 	const point = $derived(picked ?? location.position);
@@ -31,7 +32,7 @@
 	const source = $derived.by(() => {
 		if (desaId) return 'Dari desa yang dipilih.';
 		if (picked) return 'Ditentukan di peta.';
-		if (!point) return 'Posisi belum didapat. Pilih desa, atau tekan lama di peta.';
+		if (!point) return 'Posisi belum didapat. Pilih desa, atau tandai di peta.';
 		if (location.mode === 'manual') return 'Dari desa pilihan Anda.';
 		return `Dari GPS (akurasi ±${Math.round(location.gps?.accuracy ?? 0)} m).`;
 	});
@@ -60,6 +61,11 @@
 		error = '';
 	}
 
+	function pick(at: LatLng) {
+		move(at);
+		picking = false;
+	}
+
 	function chooseDesa() {
 		const desa = desaList.find((item) => item.id === desaId);
 		picked = desa ? { lat: desa.lat, lng: desa.lng } : null;
@@ -76,6 +82,7 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
+		if (picking) return;
 		error = '';
 		if (!kind) return void (error = 'Pilih jenis hambatan.');
 		if (!point) return void (error = 'Tentukan lokasi hambatan.');
@@ -94,6 +101,7 @@
 		kind = undefined;
 		note = '';
 		sentId = '';
+		picking = false;
 		picked = null;
 		desaId = '';
 	}
@@ -143,22 +151,33 @@
 
 			<section class="card group" aria-labelledby="place-title">
 				<h3 id="place-title" class="title">2. Di mana?</h3>
-				<div class="map">
-					<MapView draft={point} focus={anchor} onlongpress={move} ondraftmove={move} />
-				</div>
-				<p class="muted" role="status">
-					{source} Geser penanda atau tekan lama di peta untuk memindahkan.
-				</p>
-				<label for="report-desa">Atau pilih desa</label>
-				<select id="report-desa" bind:value={desaId} onchange={chooseDesa}>
+				<PetaPilih
+					{picking}
+					height="320px"
+					draft={point}
+					focus={anchor}
+					ondraftmove={move}
+					onpick={pick}
+					oncancel={() => (picking = false)}
+				/>
+				{#if !picking}
+					<p class="muted" role="status">{source}{point ? ' Penanda bisa digeser.' : ''}</p>
+					<button type="button" class="btn btn-block" onclick={() => (picking = true)}>
+						Tandai lokasi di peta
+					</button>
+				{/if}
+				<label for="report-desa" hidden={picking}>Atau pilih desa</label>
+				<select id="report-desa" hidden={picking} bind:value={desaId} onchange={chooseDesa}>
 					<option value="">Tidak memilih desa</option>
 					{#each desaList as desa (desa.id)}
 						<option value={desa.id}>{desa.name} — {desa.district}</option>
 					{/each}
 				</select>
-				<button type="button" class="btn btn-secondary btn-block" onclick={useGps}>
-					Pakai GPS
-				</button>
+				{#if !picking}
+					<button type="button" class="btn btn-secondary btn-block" onclick={useGps}>
+						Pakai GPS
+					</button>
+				{/if}
 			</section>
 
 			<section class="card group">
@@ -170,7 +189,7 @@
 			{#if error}
 				<p class="card-inner error" role="alert">{error}</p>
 			{/if}
-			<button type="submit" class="btn btn-block" disabled={saving}>
+			<button type="submit" class="btn btn-block" disabled={saving || picking}>
 				{saving ? 'Menyimpan…' : 'Kirim laporan'}
 			</button>
 			<SmsReportButton report={sms} />
@@ -227,9 +246,6 @@
 	.kind:has(input:focus-visible) {
 		outline: 3px solid var(--map-user);
 		outline-offset: 2px;
-	}
-	.map {
-		height: 320px;
 	}
 	select,
 	textarea {

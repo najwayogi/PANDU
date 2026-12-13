@@ -10,7 +10,7 @@
 	} from '#lib/api/types.ts';
 	import DetailTitik from '#lib/components/DetailTitik.svelte';
 	import MapLegend from '#lib/components/MapLegend.svelte';
-	import MapView from '#lib/components/MapView.svelte';
+	import type MapView from '#lib/components/MapView.svelte';
 	import Pager from '#lib/components/Pager.svelte';
 	import {
 		pointTitle,
@@ -21,8 +21,10 @@
 		typeIcons,
 		typeLabels
 	} from '#lib/components/point-meta.ts';
+	import PetaPilih from '#lib/components/PetaPilih.svelte';
 	import TambahTitikForm from '#lib/components/TambahTitikForm.svelte';
 	import { titik } from '#lib/stores/titik.svelte.ts';
+	import { describeAction } from '#lib/utils/antrean.ts';
 	import { pointTypes } from '#lib/utils/titik.ts';
 	import MapPinPlus from '~icons/lucide/map-pin-plus';
 
@@ -35,7 +37,7 @@
 
 	let { shelters = [], extra = [], children }: Props = $props();
 
-	let map = $state<ReturnType<typeof MapView>>();
+	let picking = $state(false);
 	let draft = $state.raw<LatLng | null>(null);
 	let selectedId = $state('');
 	let type = $state<PointType | ''>('');
@@ -67,19 +69,26 @@
 	const areas = $derived(listed.filter((point) => point.type === 'hambatan').map(toArea));
 
 	function select(point: MapPoint) {
+		picking = false;
 		draft = null;
 		message = '';
 		selectedId = point.id;
 	}
 
-	function startAdd(at: LatLng | null | undefined) {
-		if (!at) return;
+	function startAdd() {
 		selectedId = '';
 		message = '';
+		draft = null;
+		picking = true;
+	}
+
+	function picked(at: LatLng) {
 		draft = at;
+		picking = false;
 	}
 
 	function close(text = '') {
+		picking = false;
 		draft = null;
 		selectedId = '';
 		message = text;
@@ -88,25 +97,27 @@
 
 <div class="layout">
 	<div class="stack">
-		<div class="big-map">
-			<MapView
-				bind:this={map}
-				{shelters}
-				points={markers}
-				{areas}
-				{draft}
-				onlongpress={startAdd}
-				onshelter={(id) => {
-					const point = titik.points.find((item) => item.id === id);
-					if (point) select(point);
-				}}
-			/>
-		</div>
-		<p class="muted">Tekan lama di peta untuk menambah titik (mouse: klik kanan).</p>
-		<button type="button" class="btn" onclick={() => startAdd(map?.center())}>
-			<MapPinPlus width="20" height="20" aria-hidden="true" />
-			Tambah titik di tengah peta
-		</button>
+		<PetaPilih
+			{picking}
+			height="clamp(340px, 52dvh, 640px)"
+			{shelters}
+			points={markers}
+			{areas}
+			{draft}
+			ondraftmove={picked}
+			onpick={picked}
+			oncancel={() => (picking = false)}
+			onshelter={(id) => {
+				const point = titik.points.find((item) => item.id === id);
+				if (point) select(point);
+			}}
+		/>
+		{#if !picking}
+			<button type="button" class="btn" onclick={startAdd}>
+				<MapPinPlus width="20" height="20" aria-hidden="true" />
+				Tambah titik
+			</button>
+		{/if}
 	</div>
 
 	<div class="stack">
@@ -115,7 +126,15 @@
 		{#if titik.error}<p class="card-inner" role="alert">{titik.error} Menampilkan data tersimpan.</p>{/if}
 
 		{#if draft}
-			<TambahTitikForm at={draft} existing={titik.points} onclose={close} />
+			<!-- Disembunyikan, bukan dibongkar, agar isian tidak hilang saat lokasi diubah. -->
+			<div hidden={picking}>
+				<TambahTitikForm
+					at={draft}
+					existing={titik.points}
+					onrelocate={() => (picking = true)}
+					onclose={close}
+				/>
+			</div>
 		{:else if selected}
 			<DetailTitik point={selected} onclose={close} />
 		{/if}
@@ -127,7 +146,7 @@
 					{#each titik.failed as item (item.id)}
 						<li class="card-inner failed">
 							<span>
-								{item.action.kind === 'tambah' ? `Titik baru: ${item.action.point.name}` : 'Perubahan titik'}.
+								{describeAction(item.action)}.
 								{item.error?.message}
 							</span>
 							<button type="button" class="btn btn-secondary" onclick={() => titik.discard(item.id)}>
@@ -203,12 +222,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--gap);
-	}
-	.big-map {
-		height: clamp(340px, 58dvh, 640px);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-inner);
-		overflow: hidden;
 	}
 	.filters {
 		display: grid;

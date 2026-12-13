@@ -1,6 +1,6 @@
 /**
  * Data dashboard selain titik (titik ada di stores/titik). Hanya diimpor rute operator.
- * TODO(Tahap 5): pakai since/ETag dan SSE; sekarang diambil utuh tiap penyegaran.
+ * Daftar yang sering berubah memakai ETag: tidak berubah = tidak diganti.
  */
 import {
 	getSettings,
@@ -18,7 +18,9 @@ import {
 	type LocationStatus,
 	type MapPoint,
 	type OfficerAccount,
-	type OperatorSettings
+	type OperatorSettings,
+	type SyncQuery,
+	type SyncResult
 } from '#lib/api/types.ts';
 import type { FieldData } from '#lib/utils/dasbor.ts';
 
@@ -33,6 +35,20 @@ class Dashboard {
 	error = $state('');
 	#loading: Promise<void> | null = null;
 	#generation = 0;
+	#etags: Record<string, string> = {};
+
+	/** `undefined` = tidak berubah sejak pengambilan terakhir. */
+	async #pull<T>(
+		key: string,
+		list: (query: SyncQuery) => Promise<SyncResult<T>>,
+		etags: Record<string, string>
+	) {
+		const result = await list({ etag: etags[key] });
+		if (result.notModified) return undefined;
+		// Baru dipakai setelah semua daftar berhasil disimpan.
+		etags[key] = result.etag;
+		return result.items;
+	}
 
 	name(userId: string): string {
 		return this.accounts.find((account) => account.userId === userId)?.name ?? userId;
@@ -58,21 +74,23 @@ class Dashboard {
 
 	async #run() {
 		const generation = this.#generation;
+		const etags = { ...this.#etags };
 		try {
 			const [accounts, events, statuses, assignments, instructions, settings] = await Promise.all([
 				listAccounts(),
-				listEvacuationEvents(),
-				listLocationStatuses(),
-				listAssignments(),
-				listInstructions(),
+				this.#pull('events', listEvacuationEvents, etags),
+				this.#pull('statuses', listLocationStatuses, etags),
+				this.#pull('assignments', listAssignments, etags),
+				this.#pull('instructions', listInstructions, etags),
 				getSettings()
 			]);
 			if (generation !== this.#generation) return;
+			this.#etags = etags;
 			this.accounts = accounts;
-			this.events = events.items;
-			this.statuses = statuses.items;
-			this.assignments = assignments.items;
-			this.instructions = instructions.items;
+			this.events = events ?? this.events;
+			this.statuses = statuses ?? this.statuses;
+			this.assignments = assignments ?? this.assignments;
+			this.instructions = instructions ?? this.instructions;
 			this.settings = settings;
 			this.loaded = true;
 			this.error = '';
@@ -83,6 +101,7 @@ class Dashboard {
 
 	forget() {
 		this.#generation++;
+		this.#etags = {};
 		this.accounts = [];
 		this.events = [];
 		this.statuses = [];

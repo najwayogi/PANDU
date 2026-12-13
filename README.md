@@ -22,9 +22,11 @@ Gunung Semeru. Repositori ini hanya **frontend**.
 | 2 | Tambah titik di peta dan alur verifikasi | Selesai |
 | 3 | Lapor hambatan warga (antrean lokal dan SMS) | Selesai |
 | 4 | Dashboard operator | Selesai |
-| 5 | Sinkronisasi, presence, perapian | Belum |
+| 5 | Sinkronisasi, presence, tampilan petugas, perapian | Selesai |
 
-Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya dipindahkan.
+**Batasan yang diketahui:** layar lama "Data desa dan pos" (menu Alat) masih memakai catatan
+tersendiri (`/evacuation/entries`, `/posts`). Angkanya **tidak** masuk dashboard operator atau tab
+Tugas sampai layar itu dipindahkan ke model data baru.
 
 ### Titik di peta dan verifikasi (Tahap 2)
 
@@ -42,7 +44,6 @@ Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya 
   diberi masa berlaku dalam jam.
 - **Warga** (`/peta`) hanya melihat posko, desa, dan hambatan `aktif`, dengan label "Data lapangan,
   diverifikasi [waktu], bukan data resmi".
-- **Belum ada:** navigasi petugas 4 tab (Tahap 5).
 
 ### Laporan hambatan warga (Tahap 3)
 
@@ -74,7 +75,39 @@ petugas online, dan petugas yang tertinggal lebih dari 10 menit.
 | `penugasan`, `instruksi` | Kirim ke petugas; templat WhatsApp hanya untuk disalin, tidak ada kirim massal ke warga |
 | `log`, `pengaturan` | Log hanya baca; ambang data kedaluwarsa, masa berlaku laporan, wilayah |
 
-Perubahan dari perangkat lain muncul pada penyegaran berkala; sinkronisasi penuh dibuat di Tahap 5.
+Perubahan dari perangkat lain masuk lewat lapisan sinkronisasi di bawah.
+
+### Sinkronisasi, presence, dan tampilan petugas (Tahap 5)
+
+**Navigasi petugas** (pil melayang di HP, sidebar di layar lebar): Beranda, Peta, Tugas, Alat.
+
+| Tab | Isi |
+| --- | --- |
+| Beranda | Antrean belum terkirim dan yang gagal, terakhir sinkron, jumlah tugas, kotak instruksi (tombol "Dikonfirmasi") |
+| Peta | Titik, filter, tambah titik, label "belum diverifikasi" |
+| Tugas | Hanya lokasi yang ditugaskan, urut zona; tombol "Terima", tambah/kurangi jumlah dievakuasi, status lokasi, keterisian posko |
+| Alat | SOP, Pesan WA, Data desa dan pos (layar lama), Fasilitas |
+
+**Aturan sinkronisasi**
+
+- Server satu-satunya sumber kebenaran. Petugas dan dashboard menghitung total dengan fungsi yang
+  sama (`lib/utils/evakuasi.ts`), sehingga dua petugas di satu lokasi saling menambah.
+- Status lokasi: yang terakhir menang, dengan nama dan waktu; selisih dua status berbeda dalam
+  `PUBLIC_CONFLICT_MINUTES` ditandai dan muncul di "Perlu tindakan".
+- Titik memakai nomor versi; `updatePoint(ifVersion)` yang kalah tidak menimpa dan meminta muat ulang.
+- Urutan memakai waktu server. `capturedAt` hanya ditampilkan sebagai "dicatat di lapangan".
+- **Antrean offline** (IndexedDB `pandu`/`antrean`): tambah/ubah/usul titik, evakuasi, status lokasi,
+  dan terima penugasan/instruksi. Tanda "terbaca" dikirim langsung tanpa antrean.
+- **Pembaruan** (`lib/api/live.ts`, dipakai lewat `subscribeChanges`): EventSource bila
+  `PUBLIC_USE_MOCK=false`, dengan jeda sambung ulang 1, 2, 4 … 60 detik; polling tiap 20 detik selama
+  SSE tidak tersambung; semuanya berhenti saat tab tidak terlihat. Daftar ditarik dengan ETag.
+- **Heartbeat:** perangkat petugas mengirim `POST /presence/heartbeat` pada setiap sinkron. Dashboard
+  menampilkan "terakhir sinkron" dan menandai angka yang mungkin belum lengkap.
+- **Mock:** selama petugas `petugas-a` aktif, perubahan masuk disimulasikan (heartbeat dan sesekali
+  catatan "[Contoh]", maksimal 10). Matikan dengan `localStorage.setItem('pandu.mock', '{"live":false}')`.
+
+**Asumsi:** satu lonceng SSE cukup (pesan apa pun berarti "tarik ulang"); petugas hanya menerima
+event dan status lokasi yang ditugaskan kepadanya (backend WAJIB menegakkan hal yang sama).
 
 ## Menjalankan
 
@@ -110,7 +143,7 @@ src/
   env.ts             daftar variabel PUBLIC_ beserta nilai bawaan
   service-worker/    cache app shell (punya tsconfig sendiri)
   lib/
-    api/             types, client (pintu data), http (backend), mock, config
+    api/             types, client (pintu data), live (SSE/polling), http (backend), mock, config
     components/      komponen UI
     data/            data lokal: desa, kontak, panduan, SOP, label fasilitas, zona ilustrasi
     stores/          lokasi, data warga, sesi dan data petugas, pengaturan, peta offline, jaringan, jam
@@ -120,7 +153,7 @@ src/
     intro/           pengenalan 3 slide
     (warga)/         beranda, peta, bantuan, pengaturan, lapor (tanpa login)
     masuk/           masuk petugas dan operator
-    petugas/(app)/   peta, evakuasi, lokasi, sop, pesan (dijaga guard sesi)
+    petugas/(app)/   beranda, peta, tugas, alat, evakuasi, lokasi, sop, pesan (dijaga guard sesi)
     operator/(app)/  tindakan, peta, verifikasi, evakuasi, petugas, lokasi, penugasan,
                      instruksi, log, pengaturan (dijaga guard peran operator)
 static/              manifest.webmanifest dan ikon placeholder
@@ -134,7 +167,8 @@ static/              manifest.webmanifest dan ikon placeholder
   dengan GeoJSON resmi Badan Geologi sebelum dipakai sungguhan.
 - **Arah ke pos** adalah garis lurus, bukan rute jalan.
 - **Peta offline** masih simulasi (TODO PMTiles). Dianggap kedaluwarsa setelah 30 hari.
-- **Lokasi:** GPS dicoba dulu, lalu pilihan desa manual. Lebih dari 40 km dari desa terdekat dianggap
+- **Lokasi:** GPS diambil satu kali saat dibutuhkan (tidak dipantau terus; tombol "Pakai GPS"
+  mengambil ulang), lalu pilihan desa manual. Lebih dari 40 km dari desa terdekat dianggap
   di luar wilayah cakupan. Posisi GPS tidak disimpan, kecuali koordinat pada laporan hambatan yang
   dikirim warga sendiri.
 - **Lokasi dan kompas** hanya berjalan di `https://` atau `localhost`.
@@ -150,9 +184,9 @@ static/              manifest.webmanifest dan ikon placeholder
 - **Catatan evakuasi** bersifat append-only (`delta` positif atau negatif). Tanpa jaringan, catatan
   masuk antrean di perangkat dan dikirim saat tersambung. Pengiriman ulang aman karena backend
   diharapkan mengabaikan `id` yang sama.
-- **Sinkron antarpetugas** dengan menarik data setiap 30 detik. Pada mock, "server" hanyalah
+- **Sinkron antarpetugas** lewat `subscribeChanges` (lihat Tahap 5). Pada mock, "server" hanyalah
   localStorage peramban yang sama, jadi tidak tersinkron antarperangkat.
-- **Pos pengungsian** (tab di menu Evakuasi): tambah pos dengan nama dan **kapasitas maksimal**, yang
+- **Pos pengungsian** (Alat → Data desa dan pos): tambah pos dengan nama dan **kapasitas maksimal**, yang
   bisa diubah kapan saja. Petugas juga mengisi jumlah pengungsi saat ini; aplikasi menampilkan sisa
   tempat, "Penuh", atau kelebihan kapasitas. Bisa offline.
 - Kapasitas pos contoh ikut tampil di kartu pos terdekat warga. Pos yang ditambahkan petugas belum punya
@@ -188,6 +222,44 @@ pemasangan PWA, pembaca layar dan navigasi keyboard, serta pengukuran kontras.
 
 Build menampilkan peringatan ukuran chunk (> 500 kB) dari MapLibre GL; pustaka ini hanya dimuat
 saat peta ditampilkan, tetapi ikut disimpan untuk offline.
+
+## Ukuran bundel per rute
+
+Ukuran gzip untuk pemuatan pertama (kerangka aplikasi, layout, dan halaman), diukur dari hasil build
+13 Desember 2026. Font, ikon statis, dan MapLibre tidak termasuk.
+
+| Rute | JS (kB) | CSS (kB) |
+| --- | --- | --- |
+| `/intro` | 49,1 | 2,7 |
+| `/masuk` | 59,1 | 2,5 |
+| `/beranda` | 77,8 | 14,8 |
+| `/peta` | 81,0 | 15,3 |
+| `/bantuan` | 56,7 | 4,1 |
+| `/pengaturan` | 54,9 | 4,3 |
+| `/lapor` | 58,9 | 13,9 |
+| `/lapor/saya` | 54,3 | 3,4 |
+| `/petugas/beranda` | 72,8 | 3,4 |
+| `/petugas/peta` | 84,9 | 15,0 |
+| `/petugas/tugas` | 75,9 | 3,8 |
+| `/petugas/alat` | 73,3 | 3,5 |
+| `/petugas/evakuasi` | 77,8 | 4,5 |
+| `/petugas/lokasi` | 74,9 | 4,1 |
+| `/petugas/sop` | 74,2 | 4,1 |
+| `/petugas/pesan` | 75,5 | 3,8 |
+| `/operator/tindakan` | 73,6 | 2,9 |
+| `/operator/peta` | 81,4 | 14,4 |
+| `/operator/verifikasi` | 80,6 | 13,9 |
+| `/operator/evakuasi` | 72,6 | 3,5 |
+| `/operator/petugas` | 71,1 | 3,0 |
+| `/operator/lokasi` | 76,6 | 3,2 |
+| `/operator/penugasan` | 73,0 | 3,2 |
+| `/operator/instruksi` | 72,0 | 3,2 |
+| `/operator/log` | 70,5 | 3,0 |
+| `/operator/pengaturan` | 70,0 | 2,9 |
+
+MapLibre dimuat dinamis saat peta tampil: sekitar 299 kB (pustaka) dan 148 kB (worker) gzip.
+Halaman operator dimuat per rute. Service worker tetap menyimpan seluruh berkas build untuk offline,
+termasuk rute operator.
 
 ## Beralih dari mock ke backend
 
@@ -240,6 +312,7 @@ Data yang sering berubah menerima `since` dan `If-None-Match`; balasan berisi
 | `createPoint` / `proposePointChange` | `POST /points`, `POST /points/proposals` |
 | `updatePoint` / `verifyPoint` / `archivePoint` | `PATCH /points/:id`, `POST /points/:id/verify`, `POST /points/:id/archive` |
 | `submitCitizenReport` / `listMyReports` | `POST /reports`, `POST /reports/status` (tanpa login) |
+| `subscribeChanges` | `GET /stream` (SSE, cookie sesi); setiap pesan memicu tarik ulang |
 | `addEvacuationEvent` / `listEvacuationEvents` | `POST`, `GET /evacuation/events` |
 | `setLocationStatus` / `listLocationStatuses` | `PUT /locations/:id/status`, `GET /locations/status` |
 | `sendHeartbeat` / `listPresence` | `POST /presence/heartbeat`, `GET /presence` |
@@ -249,8 +322,15 @@ Data yang sering berubah menerima `since` dan `If-None-Match`; balasan berisi
 | `listAccounts` / `updateAccount` | `GET /accounts`, `PATCH /accounts/:id` (operator) |
 | `getSettings` / `saveSettings` | `GET /settings`, `PUT /settings` (operator) |
 
-TODO backend: otorisasi per peran, validasi ulang semua input, SSE (klien dibuat di Tahap 5),
-pembatasan laju, verifikasi manusia, gateway SMS, penyaringan data warga (tanpa identitas petugas).
+**Daftar TODO backend**
+
+- Otorisasi per peran di setiap permintaan, termasuk membatasi petugas pada lokasi penugasannya.
+- Validasi ulang semua input; isi nama pelaku dan waktu server sendiri.
+- Endpoint SSE `GET /stream` dan `ETag`/`304` pada daftar yang sering berubah.
+- Pembatasan laju dan verifikasi manusia untuk laporan warga.
+- Gateway SMS untuk format `PANDU HAMBATAN`.
+- Penyaringan data warga (tanpa identitas petugas, tanpa area kritis).
+- Menyatukan data desa dan pos lama dengan titik dan event evakuasi.
 
 Mock: nama pengguna berawalan `operator` masuk sebagai operator, selain itu petugas (kata sandi
 apa saja minimal 8 karakter). Data tiruan ada di `localStorage` kunci `pandu.mock.db`.

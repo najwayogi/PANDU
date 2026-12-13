@@ -14,9 +14,11 @@
 		/** Titik yang sudah ada, untuk peringatan duplikat. */
 		existing: MapPoint[];
 		onclose: (message?: string) => void;
+		/** Kembali ke mode pilih lokasi di peta. */
+		onrelocate: () => void;
 	}
 
-	let { at, existing, onclose }: Props = $props();
+	let { at, existing, onclose, onrelocate }: Props = $props();
 
 	let type = $state<PointType>('posko');
 	let name = $state('');
@@ -109,8 +111,9 @@
 >
 	<h3 id="add-title">Tambah titik</h3>
 	<p class="muted">
-		{at.lat.toFixed(5)}, {at.lng.toFixed(5)}. Tekan lama di peta untuk memindahkan.
+		{at.lat.toFixed(5)}, {at.lng.toFixed(5)}. Penanda di peta bisa digeser.
 	</p>
+	<button type="button" class="btn btn-secondary" onclick={onrelocate}>Ubah lokasi</button>
 
 	<label for="point-type">Jenis titik</label>
 	<select id="point-type" bind:value={type}>

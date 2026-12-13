@@ -2,7 +2,16 @@
  * Titik di peta: cache per peran (tetap tampil saat offline), pembaruan since/ETag, dan
  * antrean tulis petugas di IndexedDB.
  */
-import { createPoint, listPoints, proposePointChange, updatePoint } from '#lib/api/client.ts';
+import {
+	ackAssignment,
+	ackInstruction,
+	addEvacuationEvent,
+	createPoint,
+	listPoints,
+	proposePointChange,
+	setLocationStatus,
+	updatePoint
+} from '#lib/api/client.ts';
 import { ApiError, type MapPoint, type NewPoint, type PointPatch, type PointProposal, type Role } from '#lib/api/types.ts';
 import { describeResult, flushQueue, type QueueItem, type QueuedAction } from '#lib/utils/antrean.ts';
 import { idbAll, idbDelete, idbPut } from '#lib/utils/idb.ts';
@@ -19,10 +28,23 @@ const cacheKey = (role: Role) => `pandu.titik.${role}`;
 const isCache = (v: unknown): v is Cache =>
 	typeof v === 'object' && v !== null && Array.isArray((v as Cache).items);
 
-function send(action: QueuedAction) {
-	if (action.kind === 'tambah') return createPoint(action.point);
-	if (action.kind === 'usul') return proposePointChange(action.proposal);
-	return updatePoint(action.pointId, action.patch, action.ifVersion);
+function send(action: QueuedAction): Promise<unknown> {
+	switch (action.kind) {
+		case 'tambah':
+			return createPoint(action.point);
+		case 'usul':
+			return proposePointChange(action.proposal);
+		case 'ubah':
+			return updatePoint(action.pointId, action.patch, action.ifVersion);
+		case 'evakuasi':
+			return addEvacuationEvent(action.event);
+		case 'status':
+			return setLocationStatus(action.locationId, action.status, action.capturedAt);
+		case 'terima':
+			return action.target === 'penugasan'
+				? ackAssignment(action.targetId, 'diterima')
+				: ackInstruction(action.targetId, 'diterima');
+	}
 }
 
 class PointStore {
@@ -35,6 +57,8 @@ class PointStore {
 	#since?: string;
 	#etag?: string;
 	#syncing: Promise<void> | null = null;
+	/** Menerima balasan server sebelum catatan keluar dari antrean, agar angka tidak "turun". */
+	onSent?: (action: QueuedAction, result: unknown) => void;
 
 	mine = $derived(this.#queue.filter((item) => item.owner === session.current?.username));
 	pending = $derived(this.mine.filter((item) => !item.error).length);
@@ -56,7 +80,7 @@ class PointStore {
 						updatedAt: createdAt,
 						syncState: 'pending'
 					});
-				} else {
+				} else if (action.kind === 'ubah' || action.kind === 'usul') {
 					const id = action.kind === 'ubah' ? action.pointId : action.proposal.targetId;
 					const point = byId.get(id);
 					if (!point) continue;
@@ -95,7 +119,10 @@ class PointStore {
 		const role = this.role;
 		if (role === 'petugas' && session.current) {
 			await this.#readQueue();
-			const outcome = await flushQueue(this.mine, send);
+			const outcome = await flushQueue(this.mine, async (action) => {
+				const result = await send(action);
+				this.onSent?.(action, result);
+			});
 			const sent = new Set(
 				this.mine.filter((item) => outcome.sent.includes(item.id)).map((i) => i.createdAt)
 			);
@@ -138,7 +165,8 @@ class PointStore {
 		}
 	}
 
-	async #enqueue(id: string, action: QueuedAction) {
+	/** Semua aksi tulis petugas lewat sini. `id` sama = ganti catatan yang belum terkirim. */
+	async enqueue(id: string, action: QueuedAction) {
 		const item: QueueItem = {
 			id,
 			owner: session.current?.username ?? '',
@@ -162,12 +190,12 @@ class PointStore {
 			await this.sync();
 			return;
 		}
-		return this.#enqueue(point.id, { kind: 'tambah', point });
+		return this.enqueue(point.id, { kind: 'tambah', point });
 	}
 
 	propose(proposal: PointProposal, note?: string) {
 		const id = crypto.randomUUID();
-		return this.#enqueue(id, {
+		return this.enqueue(id, {
 			kind: 'usul',
 			proposal: { ...proposal, id, note, capturedAt: new Date().toISOString() }
 		});
@@ -178,7 +206,7 @@ class PointStore {
 		const id = `ubah-${point.id}`;
 		const queued = this.mine.find((item) => item.id === id && !item.error)?.action;
 		const previous = queued?.kind === 'ubah' ? queued : null;
-		return this.#enqueue(id, {
+		return this.enqueue(id, {
 			kind: 'ubah',
 			pointId: point.id,
 			patch: { ...previous?.patch, ...patch },

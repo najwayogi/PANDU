@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { subscribeChanges } from '#lib/api/client.ts';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { clock } from '#lib/stores/clock.svelte.ts';
@@ -55,12 +56,7 @@
 		void dasbor.load();
 	}
 
-	onMount(() => {
-		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible') refresh();
-		}, 20_000);
-		return () => clearInterval(timer);
-	});
+	onMount(() => subscribeChanges(refresh));
 
 	$effect(() => {
 		void network.online;

@@ -61,6 +61,9 @@ describe('mock server data lapangan', () => {
 		await mockApi.addEvacuationEvent({ ...event, id: 'e2', locationId: desa.id });
 		const status = await mockApi.setLocationStatus(desa.id, 'sudah_kosong', event.capturedAt);
 
+		// Tanpa penugasan, petugas tidak memuat catatan lokasi itu.
+		expect((await mockApi.listEvacuationEvents()).items).toEqual([]);
+		await login('operator uji');
 		const events = (await mockApi.listEvacuationEvents()).items;
 		expect(events.map((e) => e.delta)).toEqual([5, 5]);
 		expect(first.serverAt! > event.capturedAt).toBe(true);

@@ -38,8 +38,10 @@
 		draft?: LatLng | null;
 		/** Pusatkan peta pada titik ini. */
 		focus?: LatLng | null;
-		/** Tekan lama (atau klik kanan) pada peta. */
-		onlongpress?: (at: LatLng) => void;
+		/** Mode pilih lokasi: crosshair tetap di tengah; ketuk peta memindahkan titik ke tengah. */
+		picking?: boolean;
+		/** Dipanggil dengan titik tengah peta selama `picking`. */
+		oncenter?: (at: LatLng) => void;
 		/** Bila diisi, penanda `draft` bisa digeser. */
 		ondraftmove?: (at: LatLng) => void;
 	}
@@ -54,14 +56,24 @@
 		areas = [],
 		draft = null,
 		focus = null,
-		onlongpress,
+		picking = false,
+		oncenter,
 		ondraftmove
 	}: Props = $props();
 
-	export function center(): LatLng | null {
-		const at = map?.getCenter();
-		return at ? { lat: at.lat, lng: at.lng } : null;
+	/** Pindahkan tengah peta, mis. ke posisi pengguna. */
+	export function moveTo(at: LatLng) {
+		map?.jumpTo({ center: [at.lng, at.lat], zoom: Math.max(map.getZoom(), 14) });
 	}
+
+	function reportCenter() {
+		const at = map?.getCenter();
+		if (picking && at) oncenter?.({ lat: at.lat, lng: at.lng });
+	}
+
+	$effect(() => {
+		if (ready && picking) untrack(reportCenter);
+	});
 
 	let container: HTMLDivElement;
 	let lib: typeof MapLibre | undefined;
@@ -179,37 +191,6 @@
 				};
 			})
 		};
-	}
-
-	function watchLongPress(target: MapLibre.Map) {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		let start = { x: 0, y: 0 };
-		const cancel = () => clearTimeout(timer);
-		const onMarker = (event: Event) =>
-			!!(event.target as Element | null)?.closest?.('.maplibregl-marker');
-		const report = (at: MapLibre.LngLat) => onlongpress?.({ lat: at.lat, lng: at.lng });
-		const press = (event: MapLibre.MapMouseEvent | MapLibre.MapTouchEvent) => {
-			cancel();
-			const source = event.originalEvent;
-			if (!onlongpress || onMarker(source)) return;
-			if ('touches' in source ? source.touches.length > 1 : source.button !== 0) return;
-			start = event.point;
-			timer = setTimeout(() => report(event.lngLat), 600);
-		};
-		const move = (event: MapLibre.MapMouseEvent | MapLibre.MapTouchEvent) => {
-			if (Math.hypot(event.point.x - start.x, event.point.y - start.y) > 10) cancel();
-		};
-		target.on('mousedown', press);
-		target.on('touchstart', press);
-		target.on('mousemove', move);
-		target.on('touchmove', move);
-		for (const type of ['mouseup', 'touchend', 'touchcancel', 'zoomstart', 'remove'] as const) {
-			target.on(type, cancel);
-		}
-		target.on('contextmenu', (event) => {
-			cancel();
-			if (onlongpress && !onMarker(event.originalEvent)) report(event.lngLat);
-		});
 	}
 
 	function directionData(from: LatLng | null, to: LatLng | null) {
@@ -349,7 +330,8 @@
 	);
 	$effect(() => {
 		void viewKey;
-		if (ready) untrack(fit);
+		// Saat memilih lokasi, peta tidak boleh bergeser sendiri.
+		if (ready && !untrack(() => picking)) untrack(fit);
 	});
 
 	function fit() {
@@ -404,7 +386,10 @@
 			});
 			map.touchZoomRotate.disableRotation();
 			if (!compact) map.addControl(new lib.NavigationControl({ showCompass: false }));
-			watchLongPress(map);
+			map.on('move', reportCenter);
+			map.on('click', (event) => {
+				if (picking) map!.easeTo({ center: event.lngLat, duration: 250 });
+			});
 			map.on('style.load', () => {
 				addOverlays();
 				ready = true;
@@ -437,8 +422,19 @@
 	);
 </script>
 
-<div class="map" class:compact role="region" aria-label={summary}>
+<div class="map" class:compact class:picking role="region" aria-label={summary}>
 	<div class="canvas" bind:this={container}></div>
+	{#if picking && ready}
+		<svg class="crosshair" viewBox="0 0 48 48" aria-hidden="true">
+			{#each ['tepi', 'isi'] as layer (layer)}
+				<g class={layer}>
+					<circle cx="24" cy="24" r="11" />
+					<path d="M24 2v16M24 30v16M2 24h16M30 24h16" />
+				</g>
+			{/each}
+			<circle class="pusat" cx="24" cy="24" r="2.5" />
+		</svg>
+	{/if}
 	{#if failed}
 		<p class="fallback">
 			Peta tidak bisa ditampilkan di perangkat ini. Daftar pos dan arahan petugas tetap berlaku.
@@ -466,6 +462,36 @@
 	.canvas {
 		position: absolute;
 		inset: 0;
+	}
+	/* Tidak menerima sentuhan: geser di atasnya tetap menggeser peta. */
+	.crosshair {
+		position: absolute;
+		top: calc(50% - 24px);
+		left: calc(50% - 24px);
+		width: 48px;
+		height: 48px;
+		fill: none;
+		pointer-events: none;
+	}
+	.crosshair .tepi {
+		stroke: #ffffff;
+		stroke-width: 7;
+		stroke-linecap: round;
+	}
+	.crosshair .isi {
+		stroke: #0b1220;
+		stroke-width: 3;
+		stroke-linecap: round;
+	}
+	.crosshair .pusat {
+		fill: #0b1220;
+		stroke: #ffffff;
+		stroke-width: 1.5;
+	}
+	/* Penanda lain tidak boleh menangkap ketukan saat memilih lokasi. */
+	.map.picking :global(.maplibregl-marker),
+	.map.picking :global(.maplibregl-marker::after) {
+		pointer-events: none;
 	}
 	.fallback {
 		position: absolute;

@@ -14,6 +14,7 @@
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { copyText } from '#lib/utils/clipboard.ts';
 	import { readStorage, writeStorage } from '#lib/utils/storage.ts';
+	import Construction from '~icons/lucide/construction';
 	import Copy from '~icons/lucide/copy';
 	import MessageCircle from '~icons/lucide/message-circle';
 	import PhoneCall from '~icons/lucide/phone-call';
@@ -65,6 +66,15 @@
 				</button>
 			{/if}
 		{/each}
+	</section>
+
+	<section class="card group" aria-labelledby="report-title">
+		<h3 id="report-title">Jalan atau jembatan terhambat?</h3>
+		<a class="btn btn-block" href="/lapor">
+			<Construction width="20" height="20" aria-hidden="true" />
+			Laporkan hambatan
+		</a>
+		<a class="btn btn-secondary btn-block" href="/lapor/saya">Laporan saya</a>
 	</section>
 
 	<section class="card group" aria-labelledby="send-title">

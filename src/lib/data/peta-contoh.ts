@@ -7,7 +7,7 @@ import type { KrbZone, LatLng } from '#lib/api/types.ts';
 export const summit: LatLng = { lat: -8.108, lng: 112.922 };
 
 /** Cincin [lng, lat]. */
-const rings: Record<KrbZone, [number, number][]> = {
+export const rings: Record<KrbZone, [number, number][]> = {
 	1: [
 		[112.966, -8.164],
 		[112.996, -8.188],

@@ -14,6 +14,51 @@ Gunung Semeru. Repositori ini hanya **frontend**.
 | 3 | Area petugas | Selesai |
 | 4 | PWA, offline, perapian | Selesai |
 
+### Pembaruan multi-peran (berjalan)
+
+| Tahap | Isi | Status |
+| --- | --- | --- |
+| 1 | Types, API, mock, util (poligon, parser SMS, total evakuasi) | Selesai |
+| 2 | Tambah titik di peta dan alur verifikasi | Selesai |
+| 3 | Lapor hambatan warga (antrean lokal dan SMS) | Selesai |
+| 4 | Dashboard operator | Belum |
+| 5 | Sinkronisasi, presence, perapian | Belum |
+
+Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya dipindahkan.
+
+### Titik di peta dan verifikasi (Tahap 2)
+
+- **Masuk:** satu halaman `/masuk` untuk petugas dan operator (`/petugas/login` dialihkan ke sana),
+  lalu diarahkan sesuai peran.
+- **Tambah titik** (petugas di `/petugas/peta`, operator di `/operator/peta`): tekan lama di peta
+  (mouse: klik kanan) atau tombol "Tambah titik di tengah peta". Koordinat dibatasi
+  `PUBLIC_AREA_BBOX`; ada peringatan duplikat (`PUBLIC_DUP_RADIUS_M`) dan konfirmasi bila posko
+  berada di KRB II/III. Zona yang dipakai masih **ilustrasi**.
+- **Titik petugas** berstatus `menunggu`. Tambah, usul, dan ubah dari petugas masuk antrean
+  IndexedDB (`pandu`/`antrean`) sehingga bisa dibuat offline; chip "Belum tersinkron" tampil sampai
+  terkirim. Penambahan oleh operator butuh jaringan.
+- **Verifikasi** (`/operator/verifikasi`): antrean tertua dulu, cari, 20 per halaman. Setujui,
+  Tolak (alasan wajib), atau Gabung; konflik versi meminta muat ulang. Hambatan dari warga/SMS
+  diberi masa berlaku dalam jam.
+- **Warga** (`/peta`) hanya melihat posko, desa, dan hambatan `aktif`, dengan label "Data lapangan,
+  diverifikasi [waktu], bukan data resmi".
+- **Belum ada:** pengelompokan laporan berdekatan dan input SMS (Tahap 4), ubah data titik lengkap
+  oleh operator (Tahap 4, saat ini hanya arsipkan), navigasi petugas 4 tab (Tahap 5).
+
+### Laporan hambatan warga (Tahap 3)
+
+- **Layar:** `/lapor` (dari Bantuan dan Peta) dan `/lapor/saya`. Tanpa login, nama, nomor, atau berkas.
+  Lokasi dari GPS atau desa pilihan; penanda bisa digeser, atau tekan lama di peta.
+- **Antrean lokal:** IndexedDB (`pandu`/`laporan`). Status Menunggu sinyal, Terkirim, Diterima,
+  Ditolak. Dikirim saat aplikasi dibuka, saat tersambung, saat tab kembali terlihat, dan tiap 30 detik.
+  Tidak memakai Background Sync, jadi laporan tidak terkirim selama aplikasi tertutup.
+- **SMS:** `PANDU HAMBATAN | JENIS | lat,lng | dd/mm hh:mm | catatan` ke `PUBLIC_SMS_REPORT_NUMBER`
+  (kosong = tombol nonaktif). Jam dalam WIB. Aplikasi tidak bisa tahu apakah SMS jadi dikirim, sehingga
+  laporan tetap diantrekan dan operator dapat menerimanya dua kali (gabungkan saat verifikasi).
+- **Anti-spam (sisi klien, mudah diakali):** validasi jenis, wilayah, dan panjang catatan; maksimal 5
+  laporan per jam per perangkat. `verifyHuman()` (`lib/utils/verify-human.ts`) masih kosong dan
+  dipanggil saat pengiriman.
+
 ## Menjalankan
 
 Butuh Node.js 22.17 atau lebih baru.
@@ -55,9 +100,10 @@ src/
     utils/           jarak dan arah, waktu/kedaluwarsa, salin teks, localStorage aman
   routes/
     intro/           pengenalan 3 slide
-    (warga)/         beranda, peta, bantuan, pengaturan (tanpa login)
-    petugas/login/   masuk petugas
+    (warga)/         beranda, peta, bantuan, pengaturan, lapor (tanpa login)
+    masuk/           masuk petugas dan operator
     petugas/(app)/   peta, evakuasi, lokasi, sop, pesan (dijaga guard sesi)
+    operator/(app)/  verifikasi, peta (dijaga guard peran operator)
 static/              manifest.webmanifest dan ikon placeholder
 ```
 
@@ -70,13 +116,14 @@ static/              manifest.webmanifest dan ikon placeholder
 - **Arah ke pos** adalah garis lurus, bukan rute jalan.
 - **Peta offline** masih simulasi (TODO PMTiles). Dianggap kedaluwarsa setelah 30 hari.
 - **Lokasi:** GPS dicoba dulu, lalu pilihan desa manual. Lebih dari 40 km dari desa terdekat dianggap
-  di luar wilayah cakupan. Koordinat tidak disimpan.
+  di luar wilayah cakupan. Posisi GPS tidak disimpan, kecuali koordinat pada laporan hambatan yang
+  dikirim warga sendiri.
 - **Lokasi dan kompas** hanya berjalan di `https://` atau `localhost`.
 - **Nomor BPBD** di `src/lib/data/kontak.ts` sengaja kosong; isi dengan nomor resmi.
 
 ## Area petugas
 
-- Masuk lewat ikon gembok di kanan atas. Layar lebar (≥ 1024 px) memakai sidebar, ponsel memakai
+- Masuk lewat ikon gembok di kanan atas (`/masuk`). Layar lebar (≥ 1024 px) memakai sidebar, ponsel memakai
   navigasi bawah.
 - **Guard rute hanya mengatur tampilan.** Backend WAJIB memeriksa sesi dan hak akses di setiap
   permintaan, mengisi nama petugas sendiri, dan memvalidasi ulang semua angka.
@@ -146,6 +193,49 @@ API MAGMA langsung.
 
 **Privasi:** koordinat pengguna tidak dikirim ke backend; hanya ID desa terdekat untuk estimasi.
 
+### Data lapangan (Tahap 1)
+
+**Otorisasi sebenarnya WAJIB ditegakkan di backend.** Peran di frontend hanya untuk tampilan.
+
+| Peran | Melihat | Boleh |
+| --- | --- | --- |
+| Warga (tanpa login) | posko, desa, hambatan berstatus `aktif`; tidak pernah area kritis | melaporkan hambatan |
+| Petugas | semua titik aktif, hambatan menunggu, titik miliknya yang menunggu | menambah titik (`menunggu`), mengusulkan ubah/hapus, kapasitas dan keterisian posko, evakuasi, status lokasi |
+| Operator | semua | menambah titik (`aktif`), mengubah, memverifikasi, mengarsipkan, penugasan, instruksi |
+
+Verifikasi: laporan warga, titik petugas, usulan perubahan, dan salinan SMS masuk ke satu antrean
+(`status: menunggu`). Operator menyetujui, menolak (alasan wajib), atau menggabungkan.
+
+Sinkronisasi: server satu-satunya sumber kebenaran dan urutan memakai waktu server. Jumlah
+dievakuasi = jumlah `delta` semua event (`src/lib/utils/evakuasi.ts`). Ubah titik memakai
+`ifVersion`. Status lokasi: yang terakhir menang; status berbeda dari petugas lain dalam
+`PUBLIC_CONFLICT_MINUTES` ditandai `conflict`. Kiriman ulang dengan ID sama tidak menggandakan data.
+
+Data yang sering berubah menerima `since` dan `If-None-Match`; balasan berisi
+`{items, removedIds, serverTime}` dengan header `ETag`, atau `304`. Galat: 401 sesi habis, 403, 404,
+409 konflik versi, 422, 429.
+
+| Fungsi | Permintaan yang diharapkan |
+| --- | --- |
+| `listPoints` | `GET /points?view=&since=` |
+| `createPoint` / `proposePointChange` | `POST /points`, `POST /points/proposals` |
+| `updatePoint` / `verifyPoint` / `archivePoint` | `PATCH /points/:id`, `POST /points/:id/verify`, `POST /points/:id/archive` |
+| `submitCitizenReport` / `listMyReports` | `POST /reports`, `POST /reports/status` (tanpa login) |
+| `addEvacuationEvent` / `listEvacuationEvents` | `POST`, `GET /evacuation/events` |
+| `setLocationStatus` / `listLocationStatuses` | `PUT /locations/:id/status`, `GET /locations/status` |
+| `sendHeartbeat` / `listPresence` | `POST /presence/heartbeat`, `GET /presence` |
+| `listAssignments` / `createAssignment` / `ackAssignment` | `GET`, `POST /assignments`, `POST /assignments/:id/ack` |
+| `listInstructions` / `createInstruction` / `ackInstruction` | `GET`, `POST /instructions`, `POST /instructions/:id/ack` |
+| `listAuditLog` | `GET /audit?page=` |
+
+TODO backend: otorisasi per peran, validasi ulang semua input, SSE (klien dibuat di Tahap 5),
+pembatasan laju, verifikasi manusia, gateway SMS, penyaringan data warga (tanpa identitas petugas).
+
+Mock: nama pengguna berawalan `operator` masuk sebagai operator, selain itu petugas (kata sandi
+apa saja minimal 8 karakter). Data tiruan ada di `localStorage` kunci `pandu.mock.db`.
+
+Tes: `npm test`.
+
 ## Menguji state dengan mock
 
 Jalankan di konsol browser lalu muat ulang:
@@ -174,6 +264,7 @@ menghasilkan "akun menunggu persetujuan". Tidak ada kredensial yang disimpan di 
 | @iconify-json/lucide (set ikon Lucide) | 1.2.165 | https://lucide.dev | ISC | Ikon |
 | @fontsource/plus-jakarta-sans (font Plus Jakarta Sans) | 5.3.1 | https://fontsource.org/fonts/plus-jakarta-sans | OFL-1.1 | Font |
 | MapLibre GL JS | 6.22.0 | https://github.com/maplibre/maplibre-gl-js | BSD-3-Clause | Peta |
+| Vitest (hanya pengembangan) | 5.1.2 | https://github.com/vitest-dev/vitest | MIT | Tes |
 
 Dependensi turunan yang terpasang seluruhnya berlisensi MIT, ISC, Apache-2.0, BSD-2-Clause,
 BSD-3-Clause, MPL-2.0 (alat build), atau OFL-1.1. Paket `@mapbox/*` yang ikut terpasang adalah

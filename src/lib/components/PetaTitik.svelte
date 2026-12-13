@@ -1,0 +1,232 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import type { LatLng, MapPoint, PointStatus, PointType, Shelter } from '#lib/api/types.ts';
+	import DetailTitik from '#lib/components/DetailTitik.svelte';
+	import MapLegend from '#lib/components/MapLegend.svelte';
+	import MapView from '#lib/components/MapView.svelte';
+	import { pointTitle, statusLabels, toArea, toMarker, typeIcons, typeLabels } from '#lib/components/point-meta.ts';
+	import TambahTitikForm from '#lib/components/TambahTitikForm.svelte';
+	import { titik } from '#lib/stores/titik.svelte.ts';
+	import { pointTypes } from '#lib/utils/titik.ts';
+	import MapPinPlus from '~icons/lucide/map-pin-plus';
+
+	interface Props {
+		shelters?: Omit<Shelter, 'distanceKm'>[];
+		/** Penanda lain di luar data titik (fasilitas). */
+		extra?: NonNullable<Parameters<typeof MapView>[1]['points']>;
+		children?: Snippet;
+	}
+
+	let { shelters = [], extra = [], children }: Props = $props();
+
+	let map = $state<ReturnType<typeof MapView>>();
+	let draft = $state.raw<LatLng | null>(null);
+	let selectedId = $state('');
+	let type = $state<PointType | ''>('');
+	let status = $state<PointStatus | ''>('');
+	let message = $state('');
+
+	const listed = $derived(
+		titik.points.filter(
+			(point) =>
+				(point.status === 'aktif' || point.status === 'menunggu') &&
+				(!type || point.type === type) &&
+				(!status || point.status === status)
+		)
+	);
+	const selected = $derived(titik.points.find((point) => point.id === selectedId) ?? null);
+	// Pos yang sudah punya penanda pos pengungsian tidak digambar dua kali.
+	const markers = $derived([
+		...extra,
+		...listed
+			.filter((point) => !shelters.some((shelter) => shelter.id === point.id))
+			.map((point) => toMarker(point, () => select(point)))
+	]);
+	const areas = $derived(listed.filter((point) => point.type === 'hambatan').map(toArea));
+
+	function select(point: MapPoint) {
+		draft = null;
+		message = '';
+		selectedId = point.id;
+	}
+
+	function startAdd(at: LatLng | null | undefined) {
+		if (!at) return;
+		selectedId = '';
+		message = '';
+		draft = at;
+	}
+
+	function close(text = '') {
+		draft = null;
+		selectedId = '';
+		message = text;
+	}
+</script>
+
+<div class="layout">
+	<div class="stack">
+		<div class="big-map">
+			<MapView
+				bind:this={map}
+				{shelters}
+				points={markers}
+				{areas}
+				{draft}
+				onlongpress={startAdd}
+				onshelter={(id) => {
+					const point = titik.points.find((item) => item.id === id);
+					if (point) select(point);
+				}}
+			/>
+		</div>
+		<p class="muted">Tekan lama di peta untuk menambah titik (mouse: klik kanan).</p>
+		<button type="button" class="btn" onclick={() => startAdd(map?.center())}>
+			<MapPinPlus width="20" height="20" aria-hidden="true" />
+			Tambah titik di tengah peta
+		</button>
+	</div>
+
+	<div class="stack">
+		{#if message}<p class="card-inner" role="status">{message}</p>{/if}
+		{#if titik.result}<p class="card-inner" role="status">Hasil kirim: {titik.result}.</p>{/if}
+		{#if titik.error}<p class="card-inner" role="alert">{titik.error} Menampilkan data tersimpan.</p>{/if}
+
+		{#if draft}
+			<TambahTitikForm at={draft} existing={titik.points} onclose={close} />
+		{:else if selected}
+			<DetailTitik point={selected} onclose={close} />
+		{/if}
+
+		{#if titik.role === 'petugas' && titik.failed.length}
+			<section class="card" aria-labelledby="failed-title">
+				<h3 id="failed-title">Gagal dikirim</h3>
+				<ul>
+					{#each titik.failed as item (item.id)}
+						<li class="card-inner failed">
+							<span>
+								{item.action.kind === 'tambah' ? `Titik baru: ${item.action.point.name}` : 'Perubahan titik'}.
+								{item.error?.message}
+							</span>
+							<button type="button" class="btn btn-secondary" onclick={() => titik.discard(item.id)}>
+								Buang
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
+		<MapLegend officer />
+
+		<section class="card" aria-labelledby="points-title">
+			<h3 id="points-title">Daftar titik</h3>
+			<div class="filters">
+				<label>
+					Jenis
+					<select bind:value={type}>
+						<option value="">Semua</option>
+						{#each pointTypes as value (value)}
+							<option {value}>{typeLabels[value]}</option>
+						{/each}
+					</select>
+				</label>
+				<label>
+					Status
+					<select bind:value={status}>
+						<option value="">Semua</option>
+						<option value="aktif">{statusLabels.aktif}</option>
+						<option value="menunggu">{statusLabels.menunggu}</option>
+					</select>
+				</label>
+			</div>
+			<ul>
+				{#each listed as point (point.id)}
+					{@const Icon = typeIcons[point.type]}
+					<li>
+						<button
+							type="button"
+							class="item"
+							aria-pressed={point.id === selectedId}
+							onclick={() => select(point)}
+						>
+							<Icon width="20" height="20" aria-hidden="true" />
+							<span class="grow">{pointTitle(point)}</span>
+							{#if point.status === 'menunggu'}<span class="chip">belum diverifikasi</span>{/if}
+							{#if point.syncState === 'pending'}<span class="chip">Belum tersinkron</span>{/if}
+						</button>
+					</li>
+				{:else}
+					<li class="muted">Belum ada titik yang cocok.</li>
+				{/each}
+			</ul>
+		</section>
+
+		{@render children?.()}
+	</div>
+</div>
+
+<style>
+	.layout {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gap);
+	}
+	.big-map {
+		height: clamp(340px, 58dvh, 640px);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-inner);
+		overflow: hidden;
+	}
+	.filters {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 8px;
+		margin-top: 8px;
+		font-weight: 700;
+	}
+	select {
+		width: 100%;
+	}
+	ul {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 10px 0 0;
+		padding: 0;
+		list-style: none;
+	}
+	.item {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+		min-height: var(--button-h);
+		padding: 8px 14px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-inner);
+		background: var(--bg);
+		text-align: left;
+		cursor: pointer;
+	}
+	.item[aria-pressed='true'] {
+		border: 2px solid var(--text);
+	}
+	.grow {
+		flex: 1;
+		min-width: 120px;
+	}
+	.failed {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	@media (min-width: 1024px) {
+		.layout {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) 340px;
+			align-items: start;
+		}
+	}
+</style>

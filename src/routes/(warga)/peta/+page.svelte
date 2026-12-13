@@ -6,16 +6,20 @@
 	import CompassWidget from '#lib/components/CompassWidget.svelte';
 	import MapLegend from '#lib/components/MapLegend.svelte';
 	import MapView from '#lib/components/MapView.svelte';
+	import { fieldDataLabel, pointTitle, toArea, toMarker, typeIcons } from '#lib/components/point-meta.ts';
 	import OfflineMapPanel from '#lib/components/OfflineMapPanel.svelte';
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { location } from '#lib/stores/location.svelte.ts';
 	import { offlineMap } from '#lib/stores/offline-map.svelte.ts';
+	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { network } from '#lib/stores/online.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { bearing, directionName, formatDistance } from '#lib/utils/geo.ts';
 	import { formatDateTime } from '#lib/utils/time.ts';
+	import Construction from '~icons/lucide/construction';
 	import Tent from '~icons/lucide/tent';
 	import TriangleAlert from '~icons/lucide/triangle-alert';
+	import { onMount, untrack } from 'svelte';
 
 	const position = $derived(location.outOfArea ? null : location.position);
 	const targetId = $derived(page.url.searchParams.get('pos'));
@@ -28,6 +32,33 @@
 		position ? ranked : (warga.shelters ?? [])
 	);
 	const targetInfo = $derived(ranked.find((item) => item.id === targetId) ?? null);
+
+	// Data lapangan: hanya yang sudah diverifikasi operator; pos yang sudah terdaftar tidak diulang.
+	const field = $derived(
+		titik.role === 'warga'
+			? titik.points.filter(
+					(point) =>
+						point.status === 'aktif' &&
+						point.type !== 'area_kritis' &&
+						!warga.shelters?.some((shelter) => shelter.id === point.id)
+				)
+			: []
+	);
+	const reports = $derived(
+		field.filter((point) => point.type === 'hambatan' || point.source !== 'operator')
+	);
+
+	onMount(() => {
+		const timer = setInterval(() => {
+			if (document.visibilityState === 'visible') void titik.open('warga');
+		}, 30_000);
+		return () => clearInterval(timer);
+	});
+
+	$effect(() => {
+		void network.online;
+		untrack(() => void titik.open('warga'));
+	});
 
 	function select(id: string | null) {
 		void goto(id ? `/peta?pos=${encodeURIComponent(id)}` : '/peta', {
@@ -56,8 +87,39 @@
 	{/if}
 
 	<div class="big-map">
-		<MapView {position} shelters={warga.shelters ?? []} {target} onshelter={select} />
+		<MapView
+			{position}
+			shelters={warga.shelters ?? []}
+			{target}
+			onshelter={select}
+			points={field.map((point) => toMarker(point))}
+			areas={field.filter((point) => point.type === 'hambatan').map(toArea)}
+		/>
 	</div>
+
+	<a class="btn btn-secondary btn-block" href="/lapor">
+		<Construction width="20" height="20" aria-hidden="true" />
+		Laporkan hambatan
+	</a>
+
+	{#if reports.length}
+		<section class="card" aria-labelledby="field-title">
+			<h2 id="field-title">Data lapangan</h2>
+			<p class="muted">Bukan zona bahaya dan bukan status resmi MAGMA.</p>
+			<ul>
+				{#each reports as point (point.id)}
+					{@const Icon = typeIcons[point.type]}
+					<li class="card-inner field">
+						<Icon width="20" height="20" aria-hidden="true" />
+						<div>
+							<p class="name">{pointTitle(point)}</p>
+							<p class="muted">{fieldDataLabel(point)}</p>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 
 	{#if target}
 		<section class="card direction" aria-labelledby="direction-title">
@@ -131,6 +193,10 @@
 	}
 	.saved {
 		font-weight: 600;
+	}
+	.field {
+		display: flex;
+		gap: 10px;
 	}
 	.direction {
 		display: flex;

@@ -4,6 +4,15 @@
  */
 import { readStorage, removeStorage, writeStorage } from '#lib/utils/storage.ts';
 import {
+	SESSION_KEY,
+	guarded,
+	isRecord,
+	minutesAgo,
+	respond,
+	scenario
+} from './mock-core.ts';
+import { fieldMock } from './mock-lapangan.ts';
+import {
 	ApiError,
 	type AlertLevel,
 	type EvacuationLocation,
@@ -15,34 +24,8 @@ import {
 	type Shelter
 } from './types.ts';
 
-/**
- * Skenario untuk menguji semua state. Atur di konsol browser, contoh:
- * localStorage.setItem('pandu.mock', '{"level":3,"estimate":"none","stale":true,"error":false}')
- */
-export interface MockScenario {
-	level: AlertLevel;
-	estimate: 'active' | 'none';
-	stale: boolean;
-	error: boolean;
-	sessionExpired: boolean;
-}
-
-export const defaultScenario: MockScenario = {
-	level: 2,
-	estimate: 'active',
-	stale: false,
-	error: false,
-	sessionExpired: false
-};
-
-const isScenario = (v: unknown): v is Partial<MockScenario> => typeof v === 'object' && v !== null;
-
-function scenario(): MockScenario {
-	const saved = readStorage<Partial<MockScenario>>('pandu.mock', {}, isScenario);
-	const merged = { ...defaultScenario, ...saved };
-	if (![1, 2, 3, 4].includes(merged.level)) merged.level = defaultScenario.level;
-	return merged;
-}
+export type { MockScenario } from './mock-core.ts';
+export { defaultScenario } from './mock-core.ts';
 
 const levelNames: Record<AlertLevel, string> = {
 	1: 'Normal',
@@ -50,16 +33,6 @@ const levelNames: Record<AlertLevel, string> = {
 	3: 'Siaga',
 	4: 'Awas'
 };
-
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-
-/** `needsNetwork`: data warga gagal saat offline agar cache di perangkat bisa diuji. */
-async function respond<T>(value: () => T, needsNetwork = false): Promise<T> {
-	await new Promise((resolve) => setTimeout(resolve, 250));
-	const offline = needsNetwork && typeof navigator !== 'undefined' && !navigator.onLine;
-	if (offline || scenario().error) throw new ApiError('network', 'Tidak bisa terhubung. Periksa sinyal Anda.');
-	return structuredClone(value());
-}
 
 /* Koordinat hanya perkiraan sekitar kecamatan, untuk menguji peta dan jarak. */
 const shelters: Omit<Shelter, 'distanceKm'>[] = [
@@ -86,19 +59,8 @@ const ENTRIES_KEY = 'pandu.mock.entries';
 const LOCATIONS_KEY = 'pandu.mock.locations';
 const POSTS_KEY = 'pandu.mock.posts';
 const FACILITIES_KEY = 'pandu.mock.facilities';
-const SESSION_KEY = 'pandu.mock.session';
-
 type FacilityState = Pick<FacilityCheck, 'status' | 'updatedAt' | 'updatedBy'>;
-interface MockSession {
-	officer: string;
-	expiresAt: string;
-}
-
 const isArray = (v: unknown): v is EvacuationLogEntry[] => Array.isArray(v);
-const isRecord = <T>(v: unknown): v is Record<string, T> => typeof v === 'object' && v !== null;
-const isSession = (v: unknown): v is MockSession | null =>
-	typeof v === 'object' && v !== null && 'officer' in v && 'expiresAt' in v;
-
 const readEntries = () => readStorage<EvacuationLogEntry[]>(ENTRIES_KEY, [], isArray);
 const isLocations = (v: unknown): v is EvacuationLocation[] => Array.isArray(v);
 const readLocations = () => readStorage<EvacuationLocation[]>(LOCATIONS_KEY, [], isLocations);
@@ -118,19 +80,6 @@ function readPosts(): EvacuationPost[] {
 	return [...seeded, ...added];
 }
 
-/** Meniru pemeriksaan sesi di backend. */
-function requireOfficer(): string {
-	const session = readStorage<MockSession | null>(SESSION_KEY, null, isSession);
-	if (!session || scenario().sessionExpired || Date.parse(session.expiresAt) <= Date.now()) {
-		throw new ApiError('session-expired', 'Sesi habis. Silakan masuk lagi.');
-	}
-	return session.officer;
-}
-
-/** Panggilan khusus petugas: butuh jaringan dan sesi. */
-const guarded = <T>(value: (officer: string) => T) =>
-	respond(() => value(requireOfficer()), true);
-
 export const mockApi: PanduApi = {
 	getVolcanoStatus: () =>
 		respond(() => {
@@ -140,7 +89,7 @@ export const mockApi: PanduApi = {
 				name: levelNames[level],
 				recommendation: 'Teks rekomendasi resmi untuk level ini akan tampil di sini.',
 				updatedAt: minutesAgo(stale ? 60 * 24 : 5),
-				source: 'MAGMA Indonesia, PVMBG' as const
+				source: 'MAGMA Indonesia' as const
 			};
 		}, true),
 
@@ -173,11 +122,18 @@ export const mockApi: PanduApi = {
 				throw new ApiError('pending-approval', 'Akun Anda menunggu persetujuan.');
 			}
 			const session = {
+				// Aturan TIRUAN: nama berawalan "operator" masuk sebagai operator.
+				role: name.toLowerCase().startsWith('operator') ? ('operator' as const) : ('petugas' as const),
 				username: name,
 				displayName: `${name}`,
 				expiresAt: minutesAgo(-60 * 8)
 			};
-			writeStorage(SESSION_KEY, { officer: session.displayName, expiresAt: session.expiresAt });
+			writeStorage(SESSION_KEY, {
+				officer: session.displayName,
+				userId: name.toLowerCase(),
+				role: session.role,
+				expiresAt: session.expiresAt
+			});
 			return session;
 		}, true),
 	logout: () => respond(() => removeStorage(SESSION_KEY), true),
@@ -263,5 +219,7 @@ export const mockApi: PanduApi = {
 			return { ...facility, ...state };
 		}),
 
-	listMessageTemplates: () => respond(() => templates)
+	listMessageTemplates: () => respond(() => templates),
+
+	...fieldMock
 };

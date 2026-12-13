@@ -7,7 +7,7 @@ export function messageFooter(status: VolcanoStatus, stale: boolean): string {
 		`Status resmi: Level ${status.level} (${status.name})`,
 		`Diperbarui ${formatDateTime(status.updatedAt)} (sumber: MAGMA Indonesia, PVMBG)`,
 		...(stale ? ['Data status ini mungkin sudah tidak terbaru. Periksa MAGMA.'] : []),
-		'Pesan ini bukan peringatan resmi PVMBG.'
+		'Pesan ini bukan peringatan resmi.'
 	].join('\n');
 }
 

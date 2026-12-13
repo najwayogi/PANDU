@@ -21,13 +21,13 @@
 	const expired = $derived(page.url.searchParams.get('sesi') === 'habis');
 
 	onMount(() => {
-		if (session.isValid()) void goto('/petugas/peta', { replace: true });
+		if (session.isValid()) void goto(session.home, { replace: true });
 	});
 
 	// Saat guard mengalihkan lewat tombol Kembali, alamat masih menunjuk halaman petugas.
 	afterNavigate(() => {
-		if (!session.current && location.pathname !== '/petugas/login') {
-			void goto('/petugas/login', { replace: true });
+		if (!session.current && location.pathname !== '/masuk') {
+			void goto('/masuk', { replace: true });
 		}
 	});
 
@@ -58,7 +58,7 @@
 		try {
 			await session.signIn(username.trim(), password);
 			password = '';
-			await goto('/petugas/peta', { replace: true });
+			await goto(session.home, { replace: true });
 		} catch (error) {
 			if (error instanceof ApiError && error.code === 'pending-approval') pendingApproval = true;
 			else formError = error instanceof ApiError ? error.message : 'Gagal masuk. Coba lagi.';
@@ -69,14 +69,14 @@
 </script>
 
 <svelte:head>
-	<title>Masuk petugas — PANDU</title>
+	<title>Masuk — PANDU</title>
 </svelte:head>
 
 <main>
 	<div class="intro">
 		<IconBox icon={Lock} size="lg" />
-		<h1>Masuk petugas</h1>
-		<p class="muted">Khusus petugas evakuasi. Warga tidak perlu masuk.</p>
+		<h1>Masuk</h1>
+		<p class="muted">Khusus petugas dan operator. Warga tidak perlu masuk.</p>
 	</div>
 
 	{#if expired}

@@ -24,6 +24,16 @@ class SessionStore {
 	/** Sesi berakhir sendiri (bukan karena tombol keluar). */
 	expired = $state(false);
 
+	/** Sesi lama tanpa peran dianggap petugas. */
+	get role() {
+		return this.current?.role ?? 'petugas';
+	}
+
+	/** Halaman pertama setelah masuk. */
+	get home() {
+		return this.role === 'operator' ? '/operator/verifikasi' : '/petugas/peta';
+	}
+
 	/** Memeriksa masa berlaku; sesi kedaluwarsa langsung dibuang. */
 	isValid(now = Date.now()): boolean {
 		if (!this.current) return false;

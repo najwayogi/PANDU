@@ -10,6 +10,7 @@
 	import { network } from '#lib/stores/online.svelte.ts';
 	import { petugas } from '#lib/stores/petugas.svelte.ts';
 	import { session } from '#lib/stores/session.svelte.ts';
+	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { isStale } from '#lib/utils/time.ts';
 	import ClipboardCheck from '~icons/lucide/clipboard-check';
@@ -37,8 +38,12 @@
 		!!warga.status && isStale(warga.status.updatedAt, config.staleMinutes, clock.now)
 	);
 
+	const unsent = $derived(petugas.pending + titik.pending);
+
 	function refresh() {
 		void petugas.sync();
+		if (titik.role === 'petugas') void titik.sync();
+		else void titik.open('petugas');
 		void warga.loadStatus();
 	}
 
@@ -59,12 +64,14 @@
 	$effect(() => {
 		if (session.isValid(clock.now)) return;
 		petugas.forget();
-		void goto(session.expired ? '/petugas/login?sesi=habis' : '/petugas/login', { replace: true });
+		titik.forget();
+		void goto(session.expired ? '/masuk?sesi=habis' : '/masuk', { replace: true });
 	});
 
 	async function signOut() {
 		confirming = false;
 		petugas.forget();
+		titik.forget();
 		await session.signOut();
 	}
 </script>
@@ -106,8 +113,8 @@
 				{#if confirming}
 					<div class="card-inner confirm" role="alertdialog" aria-label="Konfirmasi keluar">
 						<p>
-							{#if petugas.pending}
-								<strong>{petugas.pending} catatan belum terkirim.</strong> Catatan tetap tersimpan di
+							{#if unsent}
+								<strong>{unsent} catatan belum terkirim.</strong> Catatan tetap tersimpan di
 								perangkat ini dan dikirim saat Anda masuk lagi.
 							{:else}
 								Keluar dari area petugas?
@@ -130,7 +137,7 @@
 						<span class="chip">Status belum tersedia</span>
 					{/if}
 					<span class="chip" role="status">
-						{petugas.pending ? `${petugas.pending} belum tersinkron` : 'Semua tersinkron'}
+						{unsent ? `${unsent} belum tersinkron` : 'Semua tersinkron'}
 					</span>
 					<button type="button" class="chip sync" onclick={refresh} disabled={petugas.loading}>
 						<RefreshCw width="16" height="16" aria-hidden="true" />

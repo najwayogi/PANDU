@@ -20,6 +20,10 @@
 			<li><span class="me" aria-hidden="true"></span> Posisi Anda</li>
 			<li><span class="line" aria-hidden="true"></span> Arah lurus, bukan rute</li>
 		{/if}
+		<li><span class="data" aria-hidden="true"></span> Data lapangan (bukan resmi)</li>
+		{#if officer}
+			<li><span class="waiting" aria-hidden="true"></span> Belum diverifikasi</li>
+		{/if}
 	</ul>
 	<p class="muted">Zona bahaya adalah ilustrasi, bukan peta KRB resmi. Jangan melewati area berarsir.</p>
 </div>
@@ -86,6 +90,18 @@
 		margin: 0 3px;
 		border: 2px solid #0b1220;
 		border-radius: 5px;
+		background: #fff;
+	}
+	.data,
+	.waiting {
+		width: 20px;
+		height: 20px;
+		margin: 0 3px;
+		border-radius: 6px;
+		background: #0b1220;
+	}
+	.waiting {
+		border: 3px dotted #0b1220;
 		background: #fff;
 	}
 	.me {

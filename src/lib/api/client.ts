@@ -26,7 +26,28 @@ export const {
 	updateFacilityStatus,
 	listPosts,
 	savePost,
-	listMessageTemplates
+	listMessageTemplates,
+	listPoints,
+	createPoint,
+	proposePointChange,
+	updatePoint,
+	verifyPoint,
+	archivePoint,
+	submitCitizenReport,
+	listMyReports,
+	addEvacuationEvent,
+	listEvacuationEvents,
+	setLocationStatus,
+	listLocationStatuses,
+	listPresence,
+	sendHeartbeat,
+	listAssignments,
+	createAssignment,
+	ackAssignment,
+	listInstructions,
+	createInstruction,
+	ackInstruction,
+	listAuditLog
 } = api;
 
 export type ShelterInfo = Omit<Shelter, 'distanceKm'>;

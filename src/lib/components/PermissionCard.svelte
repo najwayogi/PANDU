@@ -19,7 +19,8 @@
 		<h2 id="permission-title">Izin lokasi diperlukan</h2>
 	</header>
 	<p class="muted">
-		Lokasi Anda diproses di perangkat ini untuk mencari pos terdekat, tidak dikirim ke server.
+		Lokasi Anda dipakai untuk mencari pos terdekat. Untuk menggambar rute jalan, posisi
+		perkiraan (±100 m) dikirim ke server dan tidak disimpan.
 	</p>
 	{#if message}<p role="alert">{message}</p>{/if}
 	<button type="button" class="btn btn-block" onclick={onenable} disabled={busy}>

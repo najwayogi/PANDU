@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import type {
 		LatLng,
 		MapPoint,
@@ -23,6 +23,9 @@
 	} from '#lib/components/point-meta.ts';
 	import PetaPilih from '#lib/components/PetaPilih.svelte';
 	import TambahTitikForm from '#lib/components/TambahTitikForm.svelte';
+	import { location } from '#lib/stores/location.svelte.ts';
+	import { roadRoute } from '#lib/stores/rute.svelte.ts';
+	import { tugas } from '#lib/stores/tugas.svelte.ts';
 	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { describeAction } from '#lib/utils/antrean.ts';
 	import { pointTypes } from '#lib/utils/titik.ts';
@@ -33,9 +36,59 @@
 		/** Penanda lain di luar data titik (fasilitas). */
 		extra?: NonNullable<Parameters<typeof MapView>[1]['points']>;
 		children?: Snippet;
+		/** Petugas: memilih titik tujuan dan melihat rute, bukan menambah titik. */
+		navigate?: boolean;
 	}
 
-	let { shelters = [], extra = [], children }: Props = $props();
+	let { shelters = [], extra = [], children, navigate = false }: Props = $props();
+
+	let top: HTMLDivElement;
+	let destinationId = $state('');
+
+	/* Tujuan: desa, area kritis, posko, dan fasilitas. Lokasi tugas petugas ditaruh paling atas. */
+	const destinations = $derived.by(() => {
+		if (!navigate) return [];
+		const mine = tugas.locationIds;
+		const places = titik.points
+			.filter((point) => point.status === 'aktif' && point.type !== 'hambatan')
+			.sort(
+				(a, b) =>
+					Number(mine.has(b.id)) - Number(mine.has(a.id)) ||
+					(b.zonaKRB ?? 0) - (a.zonaKRB ?? 0) ||
+					a.name.localeCompare(b.name)
+			)
+			.map((point) => ({
+				id: point.id,
+				lat: point.lat,
+				lng: point.lng,
+				name: point.name,
+				note: `${typeLabels[point.type]}${mine.has(point.id) ? ', tugas Anda' : ''}`
+			}));
+		const facilities = extra.map(({ id, lat, lng, label }) => ({
+			id,
+			lat,
+			lng,
+			name: label,
+			note: 'Fasilitas'
+		}));
+		return [...places, ...facilities];
+	});
+	const destination = $derived(destinations.find((item) => item.id === destinationId) ?? null);
+	const position = $derived(navigate ? location.position : null);
+	const road = roadRoute(
+		() => (location.outOfArea ? null : position),
+		() => destination
+	);
+
+	onMount(() => {
+		if (navigate) location.start();
+	});
+
+	function goTo(id: string) {
+		destinationId = id;
+		close();
+		top.scrollIntoView({ block: 'start' });
+	}
 
 	let picking = $state(false);
 	let draft = $state.raw<LatLng | null>(null);
@@ -61,7 +114,9 @@
 	const selected = $derived(titik.points.find((point) => point.id === selectedId) ?? null);
 	// Pos yang sudah punya penanda pos pengungsian tidak digambar dua kali.
 	const markers = $derived([
-		...extra,
+		...extra.map((item) =>
+			navigate ? { ...item, onclick: () => goTo(item.id) } : item
+		),
 		...listed
 			.filter((point) => !shelters.some((shelter) => shelter.id === point.id))
 			.map((point) => toMarker(point, () => select(point)))
@@ -96,7 +151,7 @@
 </script>
 
 <div class="layout">
-	<div class="stack">
+	<div class="stack" bind:this={top}>
 		<PetaPilih
 			{picking}
 			height="clamp(340px, 52dvh, 640px)"
@@ -104,6 +159,9 @@
 			points={markers}
 			{areas}
 			{draft}
+			{position}
+			target={destination}
+			route={road.current?.path}
 			ondraftmove={picked}
 			onpick={picked}
 			oncancel={() => (picking = false)}
@@ -112,7 +170,39 @@
 				if (point) select(point);
 			}}
 		/>
-		{#if !picking}
+		{#if navigate}
+			<section class="card" aria-labelledby="goal-title">
+				<h3 id="goal-title">Tujuan bantuan</h3>
+				<label>
+					Pilih tujuan
+					<select bind:value={destinationId}>
+						<option value="">Belum dipilih</option>
+						{#each destinations as item (item.id)}
+							<option value={item.id}>{item.name} ({item.note})</option>
+						{/each}
+					</select>
+				</label>
+				<p role="status">
+					{#if !destination}
+						Pilih di sini atau ketuk penanda di peta.
+					{:else if !position}
+						{location.message || 'Mencari posisi Anda…'}
+					{:else if location.outOfArea}
+						Posisi Anda di luar area Semeru, jadi rute tidak digambar.
+					{:else if road.current}
+						Rute jalan: <strong>{road.current.km} km</strong>, sekitar {road.current.minutes} menit.
+						{#if road.current.krb}<strong>Melewati zona bahaya KRB {road.current.krb}.</strong>{/if}
+					{:else}
+						Garis putus-putus hanya arah lurus, bukan rute jalan.
+					{/if}
+				</p>
+				{#if destination}
+					<button type="button" class="btn btn-secondary btn-block" onclick={() => (destinationId = '')}>
+						Hapus tujuan
+					</button>
+				{/if}
+			</section>
+		{:else if !picking}
 			<button type="button" class="btn" onclick={startAdd}>
 				<MapPinPlus width="20" height="20" aria-hidden="true" />
 				Tambah titik
@@ -136,7 +226,11 @@
 				/>
 			</div>
 		{:else if selected}
-			<DetailTitik point={selected} onclose={close} />
+			<DetailTitik
+				point={selected}
+				onclose={close}
+				onnavigate={navigate ? () => goTo(selected.id) : undefined}
+			/>
 		{/if}
 
 		{#if titik.role === 'petugas' && titik.failed.length}

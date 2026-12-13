@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
+	import LogoutDialog from '#lib/components/LogoutDialog.svelte';
 	import BottomNav, { isActive, type NavItem } from '#lib/components/BottomNav.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { subscribeChanges } from '#lib/api/client.ts';
@@ -103,32 +104,22 @@
 					<button
 						type="button"
 						class="btn btn-secondary"
-						aria-expanded={confirming}
-						onclick={() => (confirming = !confirming)}
+						aria-haspopup="dialog"
+						onclick={() => (confirming = true)}
 					>
 						<LogOut width="20" height="20" aria-hidden="true" />
 						Keluar
 					</button>
 				</div>
 
-				{#if confirming}
-					<div class="card-inner confirm" role="alertdialog" aria-label="Konfirmasi keluar">
-						<p>
-							{#if unsent}
-								<strong>{unsent} catatan belum terkirim.</strong> Catatan tetap tersimpan di
-								perangkat ini dan dikirim saat Anda masuk lagi.
-							{:else}
-								Keluar dari area petugas?
-							{/if}
-						</p>
-						<div class="row">
-							<button type="button" class="btn" onclick={signOut}>Ya, keluar</button>
-							<button type="button" class="btn btn-secondary" onclick={() => (confirming = false)}>
-								Batal
-							</button>
-						</div>
-					</div>
-				{/if}
+				<LogoutDialog bind:open={confirming} onconfirm={signOut}>
+					{#if unsent}
+						<strong>{unsent} catatan belum terkirim.</strong> Catatan tetap tersimpan di perangkat ini
+						dan dikirim saat Anda masuk lagi.
+					{:else}
+						Keluar dari area petugas?
+					{/if}
+				</LogoutDialog>
 
 				<div class="row">
 					{#if warga.status}
@@ -198,11 +189,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-	}
-	.confirm {
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
 	}
 	.sync {
 		min-height: var(--tap);

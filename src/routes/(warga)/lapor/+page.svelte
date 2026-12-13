@@ -8,6 +8,7 @@
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { laporan } from '#lib/stores/laporan.svelte.ts';
 	import { location } from '#lib/stores/location.svelte.ts';
+	import { simulation } from '#lib/stores/simulasi.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { validateReport } from '#lib/utils/lapor.ts';
 	import { hambatanLabels, inBbox, NOTE_MAX } from '#lib/utils/titik.ts';
@@ -30,6 +31,7 @@
 	const point = $derived(picked ?? location.position);
 	const sent = $derived(laporan.items.find((item) => item.localId === sentId) ?? null);
 	const source = $derived.by(() => {
+		if (simulation.active) return 'Posisi demo (simulasi).';
 		if (desaId) return 'Dari desa yang dipilih.';
 		if (picked) return 'Ditentukan di peta.';
 		if (!point) return 'Posisi belum didapat. Pilih desa, atau tandai di peta.';
@@ -37,7 +39,7 @@
 		return `Dari GPS (akurasi ±${Math.round(location.gps?.accuracy ?? 0)} m).`;
 	});
 	const sms = $derived(
-		kind && point && !validateReport({ hambatanKind: kind, ...point, note }, config.areaBbox)
+		!simulation.active && kind && point && !validateReport({ hambatanKind: kind, ...point, note }, config.areaBbox)
 			? {
 					hambatanKind: kind,
 					lat: point.lat,
@@ -86,6 +88,9 @@
 		error = '';
 		if (!kind) return void (error = 'Pilih jenis hambatan.');
 		if (!point) return void (error = 'Tentukan lokasi hambatan.');
+		if (simulation.active) {
+			return void (error = 'Mode simulasi: laporan tidak dikirim. Akhiri simulasi dulu.');
+		}
 		saving = true;
 		try {
 			const report = await laporan.add({ hambatanKind: kind, lat: point.lat, lng: point.lng, note });

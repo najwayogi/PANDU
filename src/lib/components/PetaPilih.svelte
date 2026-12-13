@@ -3,6 +3,8 @@
   berperilaku seperti `MapView`. Tombol ada di bawah peta agar tidak bentrok dengan gestur geser.
 -->
 <script lang="ts">
+	import { simulation } from '#lib/stores/simulasi.svelte.ts';
+	import { DEMO_POSITION } from '#lib/utils/simulasi.ts';
 	import { tick, untrack, type ComponentProps } from 'svelte';
 	import { config } from '#lib/api/config.ts';
 	import type { LatLng } from '#lib/api/types.ts';
@@ -52,6 +54,7 @@
 	/* GPS diambil sekali, hanya saat tombol ditekan. */
 	function useMyLocation() {
 		gpsError = '';
+		if (simulation.active) return void view?.moveTo(DEMO_POSITION);
 		if (!('geolocation' in navigator)) return void (gpsError = 'Perangkat ini tidak punya GPS.');
 		locating = true;
 		navigator.geolocation.getCurrentPosition(

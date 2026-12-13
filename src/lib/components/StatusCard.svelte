@@ -2,6 +2,7 @@
 	import type { VolcanoStatus } from '#lib/api/types.ts';
 	import { formatDateTime } from '#lib/utils/time.ts';
 	import TriangleAlert from '~icons/lucide/triangle-alert';
+	import Recommendation from './Recommendation.svelte';
 	import StateMessage from './StateMessage.svelte';
 	import StatusPill from './StatusPill.svelte';
 	import { levelStyle } from './status.ts';
@@ -42,7 +43,10 @@
 		{/if}
 		<div class="body">
 			{#if sample}<span class="chip chip-estimate">Data contoh, bukan status sebenarnya</span>{/if}
-			<p><strong>Rekomendasi resmi{stale ? ' (data lama)' : ''}:</strong> {status.recommendation}</p>
+			<Recommendation
+				text={status.recommendation}
+				title={stale ? 'Rekomendasi resmi (data lama)' : 'Rekomendasi resmi'}
+			/>
 			<p class="muted">Diperbarui {formatDateTime(status.updatedAt)}</p>
 			{#if error}<p class="muted" role="alert">{error} Menampilkan data tersimpan.</p>{/if}
 		</div>

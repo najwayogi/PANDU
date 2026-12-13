@@ -3,14 +3,14 @@
 	import { page } from '$app/state';
 	import { rankShelters } from '#lib/api/client.ts';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
-	import CompassWidget from '#lib/components/CompassWidget.svelte';
 	import MapLegend from '#lib/components/MapLegend.svelte';
-	import MapView from '#lib/components/MapView.svelte';
+	import MapPanel from '#lib/components/MapPanel.svelte';
 	import { fieldDataLabel, pointTitle, toArea, toMarker, typeIcons } from '#lib/components/point-meta.ts';
 	import OfflineMapPanel from '#lib/components/OfflineMapPanel.svelte';
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { location } from '#lib/stores/location.svelte.ts';
 	import { offlineMap } from '#lib/stores/offline-map.svelte.ts';
+	import { simulation } from '#lib/stores/simulasi.svelte.ts';
 	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { network } from '#lib/stores/online.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
@@ -86,16 +86,13 @@
 		</p>
 	{/if}
 
-	<div class="big-map">
-		<MapView
-			{position}
-			shelters={warga.shelters ?? []}
-			{target}
-			onshelter={select}
-			points={field.map((point) => toMarker(point))}
-			areas={field.filter((point) => point.type === 'hambatan').map(toArea)}
-		/>
-	</div>
+	<MapPanel
+		shelters={warga.shelters ?? []}
+		target={target ?? simulation.target ?? ranked[0] ?? null}
+		onshelter={select}
+		points={field.map((point) => toMarker(point))}
+		areas={field.filter((point) => point.type === 'hambatan').map(toArea)}
+	/>
 
 	<a class="btn btn-secondary btn-block" href="/lapor">
 		<Construction width="20" height="20" aria-hidden="true" />
@@ -136,8 +133,9 @@
 			<p class="warning">
 				<TriangleAlert width="20" height="20" aria-hidden="true" />
 				<span>
-					Garis ini hanya menunjukkan arah, <strong>bukan rute jalan</strong>, dan bisa memotong
-					zona bahaya. Ikuti jalur evakuasi resmi dan arahan petugas.
+					Garis penuh di peta adalah saran rute jalan; garis putus-putus hanya arah lurus,
+					<strong>bukan rute jalan</strong>. Keduanya bisa melewati zona bahaya: ikuti jalur
+					evakuasi resmi dan arahan petugas.
 				</span>
 			</p>
 			<button type="button" class="btn btn-secondary btn-block" onclick={() => select(null)}>
@@ -179,18 +177,11 @@
 	</section>
 
 	<MapLegend />
-	<CompassWidget {position} target={target ?? ranked[0] ?? null} />
 	<OfflineMapPanel />
 	<AttributionFooter updatedAt={warga.status?.updatedAt ?? null} />
 </div>
 
 <style>
-	.big-map {
-		height: clamp(340px, 58dvh, 620px);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-inner);
-		overflow: hidden;
-	}
 	.saved {
 		font-weight: 600;
 	}

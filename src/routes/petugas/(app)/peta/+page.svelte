@@ -26,7 +26,7 @@
 
 <div class="stack">
 	<h2>Peta petugas</h2>
-	<PetaTitik shelters={warga.shelters ?? []} extra={points}>
+	<PetaTitik navigate shelters={warga.shelters ?? []} extra={points}>
 		<section class="card" aria-labelledby="other-title">
 			<h3 id="other-title">Fasilitas dan progres desa</h3>
 			<p class="muted">Desa yang ditambahkan manual belum punya titik di peta.</p>

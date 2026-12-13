@@ -21,6 +21,10 @@
 		shelters?: (Omit<Shelter, 'distanceKm'>)[];
 		/** Pos tujuan: digambar garis arah lurus dari posisi pengguna. */
 		target?: Omit<Shelter, 'distanceKm'> | null;
+		/** Rute jalan [lng, lat] menuju `target`; tanpa ini hanya garis arah lurus. */
+		route?: [number, number][];
+		/** Satu jari menggulir halaman, dua jari menggeser peta. */
+		cooperative?: boolean;
 		/** Peta ringkas: tidak bisa digeser agar halaman tetap mudah digulir. */
 		compact?: boolean;
 		onshelter?: (id: string) => void;
@@ -50,6 +54,8 @@
 		position = null,
 		shelters = [],
 		target = null,
+		route,
+		cooperative = false,
 		compact = false,
 		onshelter,
 		points: extra = [],
@@ -158,7 +164,7 @@
 			source: 'radius',
 			paint: { 'line-color': '#0b1220', 'line-width': 2 }
 		});
-		map.addSource('arah', { type: 'geojson', data: directionData(position, target) });
+		map.addSource('arah', { type: 'geojson', data: directionData(position, target, route) });
 		map.addLayer({
 			id: 'arah-tepi',
 			type: 'line',
@@ -170,7 +176,7 @@
 			id: 'arah',
 			type: 'line',
 			source: 'arah',
-			paint: { 'line-color': '#1463d6', 'line-width': 4, 'line-dasharray': [2, 1.5] }
+			paint: { 'line-color': '#1463d6', 'line-width': 4, 'line-dasharray': route ? [1, 0] : [2, 1.5] }
 		});
 	}
 
@@ -193,7 +199,7 @@
 		};
 	}
 
-	function directionData(from: LatLng | null, to: LatLng | null) {
+	function directionData(from: LatLng | null, to: LatLng | null, path: [number, number][] = []) {
 		return {
 			type: 'FeatureCollection' as const,
 			features:
@@ -204,10 +210,7 @@
 								properties: {},
 								geometry: {
 									type: 'LineString' as const,
-									coordinates: [
-										[from.lng, from.lat],
-										[to.lng, to.lat]
-									]
+									coordinates: [[from.lng, from.lat], ...path, [to.lng, to.lat]]
 								}
 							}
 						]
@@ -320,8 +323,9 @@
 	$effect(() => {
 		if (!ready) return;
 		(map!.getSource('arah') as MapLibre.GeoJSONSource | undefined)?.setData(
-			directionData(position, target)
+			directionData(position, target, route)
 		);
+		map!.setPaintProperty('arah', 'line-dasharray', route ? [1, 0] : [2, 1.5]);
 	});
 
 	/* Sesuaikan tampilan hanya saat tujuan berubah atau posisi pertama kali didapat. */
@@ -374,11 +378,15 @@
 				center: [112.99, -8.17],
 				zoom: 10,
 				interactive: !compact,
+				cooperativeGestures: cooperative,
 				dragRotate: false,
 				pitchWithRotate: false,
 				attributionControl: tiles ? { compact: true } : false,
 				locale: {
 					'Map.Title': 'Peta',
+					'CooperativeGesturesHandler.WindowsHelpText': 'Tahan Ctrl sambil menggulir untuk memperbesar peta',
+					'CooperativeGesturesHandler.MacHelpText': 'Tahan ⌘ sambil menggulir untuk memperbesar peta',
+					'CooperativeGesturesHandler.MobileHelpText': 'Geser peta dengan dua jari',
 					'NavigationControl.ZoomIn': 'Perbesar',
 					'NavigationControl.ZoomOut': 'Perkecil',
 					'AttributionControl.ToggleAttribution': 'Tampilkan sumber peta'
@@ -580,5 +588,7 @@
 		height: 22px;
 		border-width: 4px;
 		background: #1463d6;
+		box-shadow: 0 0 0 8px rgba(20, 99, 214, 0.3);
+		z-index: 1;
 	}
 </style>

@@ -6,7 +6,11 @@
 	import { formatDateTime } from '#lib/utils/time.ts';
 	import { COUNT_MAX, hambatanLabels, NOTE_MAX } from '#lib/utils/titik.ts';
 
-	let { point, onclose }: { point: MapPoint; onclose: (message?: string) => void } = $props();
+	let {
+		point,
+		onclose,
+		onnavigate
+	}: { point: MapPoint; onclose: (message?: string) => void; onnavigate?: () => void } = $props();
 
 	const operator = $derived(titik.role === 'operator');
 	const active = $derived(point.status === 'aktif' && point.syncState !== 'pending');
@@ -120,6 +124,10 @@
 	</dl>
 	{#if active && point.source !== 'operator'}
 		<p class="muted">{fieldDataLabel(point)}</p>
+	{/if}
+
+	{#if onnavigate && point.status === 'aktif' && point.type !== 'hambatan'}
+		<button type="button" class="btn" onclick={onnavigate}>Jadikan tujuan</button>
 	{/if}
 
 	{#if active && !operator && point.type === 'posko'}

@@ -5,6 +5,7 @@
 	import '@fontsource/plus-jakarta-sans/latin-800.css';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import Simulation from '#lib/components/Simulation.svelte';
 	import OfflineBanner from '#lib/components/OfflineBanner.svelte';
 	import { applySettings } from '#lib/stores/settings.svelte.ts';
 	import type { LayoutProps } from './$types';
@@ -20,4 +21,5 @@
 </svelte:head>
 
 <OfflineBanner />
+<Simulation />
 {@render children()}

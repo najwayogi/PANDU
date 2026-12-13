@@ -10,6 +10,7 @@
 		sumberPanduan,
 		tasSiaga
 	} from '#lib/data/panduan.ts';
+	import { simulation } from '#lib/stores/simulasi.svelte.ts';
 	import { location } from '#lib/stores/location.svelte.ts';
 	import { warga } from '#lib/stores/warga.svelte.ts';
 	import { copyText } from '#lib/utils/clipboard.ts';
@@ -36,7 +37,8 @@
 		if (!location.gps) return '';
 		const lat = location.gps.lat.toFixed(5);
 		const lng = location.gps.lng.toFixed(5);
-		return `Saya butuh bantuan. Lokasi GPS saya: ${lat}, ${lng} (akurasi ±${Math.round(location.gps.accuracy)} m). https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+		const mark = simulation.active ? '[SIMULASI, bukan kejadian nyata] ' : '';
+		return `${mark}Saya butuh bantuan. Lokasi GPS saya: ${lat}, ${lng} (akurasi ±${Math.round(location.gps.accuracy)} m). https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
 	});
 
 	async function copy() {

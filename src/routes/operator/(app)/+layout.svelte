@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { subscribeChanges } from '#lib/api/client.ts';
 	import AttributionFooter from '#lib/components/AttributionFooter.svelte';
+	import LogoutDialog from '#lib/components/LogoutDialog.svelte';
 	import StatusPill from '#lib/components/StatusPill.svelte';
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { dasbor } from '#lib/stores/dasbor.svelte.ts';
@@ -43,6 +44,7 @@
 	];
 
 	let menuOpen = $state(false);
+	let confirming = $state(false);
 	afterNavigate(() => (menuOpen = false));
 
 	const online = $derived(
@@ -100,11 +102,12 @@
 					</a>
 				{/each}
 			</nav>
-			<button type="button" class="btn btn-secondary keluar" onclick={signOut}>
+			<button type="button" class="btn btn-secondary keluar" aria-haspopup="dialog" onclick={() => (confirming = true)}>
 				<LogOut width="20" height="20" aria-hidden="true" />
 				Keluar
 			</button>
 		</aside>
+		<LogoutDialog bind:open={confirming} onconfirm={signOut}>Keluar dari area operator?</LogoutDialog>
 
 		<div class="page">
 			<h1>{session.current.displayName}</h1>

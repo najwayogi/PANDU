@@ -282,7 +282,8 @@ API MAGMA langsung.
 | `listPosts` / `savePost` | `GET /posts`, `PUT /posts/:id` berisi isian yang berubah (`name`, `capacity`, `occupancy`) dan `changedAt`; membuat pos bila `id` belum ada |
 | `listMessageTemplates` | `GET /message-templates` |
 
-**Privasi:** koordinat pengguna tidak dikirim ke backend; hanya ID desa terdekat untuk estimasi.
+**Privasi:** ke backend hanya dikirim ID desa terdekat (estimasi) dan, untuk menggambar rute jalan,
+posisi yang dibulatkan ±100 m (tidak disimpan).
 
 ### Data lapangan (Tahap 1)
 

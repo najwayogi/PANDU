@@ -1,10 +1,13 @@
 /**
- * Lokasi pengguna. Semua diproses di perangkat; koordinat GPS tidak disimpan dan tidak dikirim.
+ * Lokasi pengguna. Koordinat GPS tidak disimpan; hanya untuk rute jalan dikirim dalam bentuk
+ * perkiraan (lihat getRoadRoute).
  * Hanya pilihan desa manual yang disimpan.
  */
 import type { LatLng } from '#lib/api/types.ts';
 import { desaList } from '#lib/data/desa.ts';
+import { simulation } from '#lib/stores/simulasi.svelte.ts';
 import { distanceKm } from '#lib/utils/geo.ts';
+import { DEMO_POSITION } from '#lib/utils/simulasi.ts';
 import { readStorage, writeStorage } from '#lib/utils/storage.ts';
 
 const KEY = 'pandu.lokasi';
@@ -23,14 +26,16 @@ export type GpsStatus = 'idle' | 'locating' | 'ok' | 'denied' | 'unavailable';
 class LocationStore {
 	mode = $state<'gps' | 'manual'>('gps');
 	desaId = $state('');
-	gps = $state<(LatLng & { accuracy: number }) | null>(null);
+	#gps = $state<(LatLng & { accuracy: number }) | null>(null);
 	gpsStatus = $state<GpsStatus>('idle');
 	pickerOpen = $state(false);
 	/** Permintaan GPS terbaru; jawaban dari permintaan lama diabaikan. */
 	#request = 0;
 
 	desa = $derived(desaList.find((item) => item.id === this.desaId) ?? null);
-	position: LatLng | null = $derived(this.mode === 'manual' ? this.desa : this.gps);
+	position: LatLng | null = $derived(
+		simulation.active ? DEMO_POSITION : this.mode === 'manual' ? this.desa : this.#gps
+	);
 	nearest = $derived.by(() => {
 		const from = this.position;
 		if (!from) return null;
@@ -50,6 +55,11 @@ class LocationStore {
 				: ''
 	);
 
+	/** Selama simulasi, posisi asli tidak dipakai di mana pun. */
+	get gps() {
+		return simulation.active ? { ...DEMO_POSITION, accuracy: 10 } : this.#gps;
+	}
+
 	constructor() {
 		const saved = readStorage<Saved>(KEY, { mode: 'gps', desaId: '' }, isSaved);
 		if (saved.mode === 'manual' && desaList.some((item) => item.id === saved.desaId)) {
@@ -63,12 +73,13 @@ class LocationStore {
 	 * GPS tetap bekerja tanpa internet.
 	 */
 	start() {
-		if (this.mode !== 'gps' || this.gps || this.gpsStatus === 'locating') return;
+		if (this.mode !== 'gps' || this.#gps || this.gpsStatus === 'locating') return;
 		this.#locate();
 	}
 
 	/** Dipanggil oleh tombol: selalu mengambil posisi terbaru. */
 	useGps() {
+		if (simulation.active) return;
 		this.mode = 'gps';
 		this.#save();
 		this.#locate();
@@ -77,7 +88,7 @@ class LocationStore {
 	chooseDesa(id: string) {
 		if (!desaList.some((item) => item.id === id)) return;
 		this.#request++;
-		this.gps = null;
+		this.#gps = null;
 		this.gpsStatus = 'idle';
 		this.desaId = id;
 		this.mode = 'manual';
@@ -94,16 +105,16 @@ class LocationStore {
 		navigator.geolocation.getCurrentPosition(
 			({ coords }) => {
 				if (request !== this.#request) return;
-				this.gps = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
+				this.#gps = { lat: coords.latitude, lng: coords.longitude, accuracy: coords.accuracy };
 				this.gpsStatus = 'ok';
 			},
 			(error) => {
 				if (request !== this.#request) return;
 				if (error.code === error.PERMISSION_DENIED) {
-					this.gps = null;
+					this.#gps = null;
 					this.gpsStatus = 'denied';
 				} else {
-					this.gpsStatus = this.gps ? 'ok' : 'unavailable';
+					this.gpsStatus = this.#gps ? 'ok' : 'unavailable';
 				}
 			},
 			{ enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 }

@@ -1,6 +1,7 @@
 /** Data layar warga, disimpan di perangkat agar tetap ada saat sinyal hilang. */
 import { getImpactEstimate, getVolcanoStatus, listShelters, type ShelterInfo } from '#lib/api/client.ts';
 import { ApiError, type ImpactEstimate, type VolcanoStatus } from '#lib/api/types.ts';
+import { simulation } from '#lib/stores/simulasi.svelte.ts';
 import { readStorage, writeStorage } from '#lib/utils/storage.ts';
 
 interface CachedEstimate {
@@ -27,18 +28,31 @@ const reason = (error: unknown) =>
 	error instanceof ApiError ? error.message : 'Gagal memuat data.';
 
 class WargaData {
-	status = $state<VolcanoStatus | null>(readStorage('pandu.cache.status', null, isStatus));
+	/** Data asli; selama simulasi tidak ditimpa, hanya ditutupi. */
+	#status = $state<VolcanoStatus | null>(readStorage('pandu.cache.status', null, isStatus));
 	statusError = $state('');
 	statusLoading = $state(false);
 
 	shelters = $state<ShelterInfo[] | null>(readStorage('pandu.cache.shelters', null, isShelters));
 	sheltersError = $state('');
 
-	estimate = $state<CachedEstimate | null>(readStorage('pandu.cache.estimate', null, isEstimate));
+	#estimate = $state<CachedEstimate | null>(
+		readStorage('pandu.cache.estimate', null, isEstimate)
+	);
 	estimateError = $state('');
 	estimateLoading = $state(false);
 
 	#area: string | null = null;
+
+	get status() {
+		return simulation.eruption?.status ?? this.#status;
+	}
+
+	get estimate(): CachedEstimate | null {
+		const sim = simulation.eruption;
+		if (!sim) return this.#estimate;
+		return { areaId: this.#area ?? '', value: sim.estimate, fetchedAt: sim.status.updatedAt };
+	}
 
 	refresh(areaId: string | null) {
 		void this.loadStatus();
@@ -49,9 +63,9 @@ class WargaData {
 	async loadStatus() {
 		this.statusLoading = true;
 		try {
-			this.status = await getVolcanoStatus();
+			this.#status = await getVolcanoStatus();
 			this.statusError = '';
-			writeStorage('pandu.cache.status', this.status);
+			writeStorage('pandu.cache.status', this.#status);
 		} catch (error) {
 			this.statusError = reason(error);
 		} finally {
@@ -72,16 +86,16 @@ class WargaData {
 	async #loadEstimate(areaId: string | null) {
 		this.#area = areaId;
 		// Estimasi desa lain tidak boleh tampil untuk desa ini.
-		if (this.estimate && this.estimate.areaId !== areaId) this.estimate = null;
+		if (this.#estimate && this.#estimate.areaId !== areaId) this.#estimate = null;
 		if (!areaId) return;
 
 		this.estimateLoading = true;
 		try {
 			const value = await getImpactEstimate(areaId);
 			if (this.#area !== areaId) return;
-			this.estimate = { areaId, value, fetchedAt: new Date().toISOString() };
+			this.#estimate = { areaId, value, fetchedAt: new Date().toISOString() };
 			this.estimateError = '';
-			writeStorage('pandu.cache.estimate', this.estimate);
+			writeStorage('pandu.cache.estimate', this.#estimate);
 		} catch (error) {
 			if (this.#area === areaId) this.estimateError = reason(error);
 		} finally {

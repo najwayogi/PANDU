@@ -79,3 +79,41 @@ export function rankShelters(shelters: ShelterInfo[], from: LatLng, limit = 3): 
 export async function getNearestShelters(from: LatLng, limit = 3): Promise<Shelter[]> {
 	return rankShelters(await api.listShelters(), from, limit);
 }
+
+export interface RoadRoute {
+	/** Pasangan [lng, lat]. */
+	path: [number, number][];
+	km: number;
+	minutes: number;
+	/** Zona KRB tertinggi yang dilewati; 0 = tidak ada. */
+	krb: number;
+	/** Posko yang dipilih server bila tujuan tidak disebut. */
+	shelterId?: string;
+}
+
+/**
+ * Rute jalan dari backend. `null` bila mode tiruan, offline, atau di luar cakupan peta jalan.
+ * Posisi pengguna dibulatkan (±100 m) sebelum dikirim.
+ */
+/** Tanpa `to`, server memilih posko aman dengan rute terbaik. */
+export async function getRoadRoute(from: LatLng, to?: LatLng): Promise<RoadRoute | null> {
+	if (config.useMock) return null;
+	const query =
+		`from=${from.lat.toFixed(3)},${from.lng.toFixed(3)}` + (to ? `&to=${to.lat},${to.lng}` : '');
+	try {
+		const response = await fetch(`${config.apiBase}/route?${query}`, {
+			signal: AbortSignal.timeout(10_000)
+		});
+		if (!response.ok) return null;
+		const data = await response.json();
+		return {
+			path: data.geometry.coordinates,
+			km: data.distance_km,
+			minutes: data.duration_min,
+			krb: data.krb.max_level,
+			shelterId: data.shelter?.id
+		};
+	} catch {
+		return null;
+	}
+}

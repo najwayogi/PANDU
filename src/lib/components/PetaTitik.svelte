@@ -1,10 +1,26 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import type { LatLng, MapPoint, PointStatus, PointType, Shelter } from '#lib/api/types.ts';
+	import type {
+		LatLng,
+		MapPoint,
+		PointSource,
+		PointStatus,
+		PointType,
+		Shelter
+	} from '#lib/api/types.ts';
 	import DetailTitik from '#lib/components/DetailTitik.svelte';
 	import MapLegend from '#lib/components/MapLegend.svelte';
 	import MapView from '#lib/components/MapView.svelte';
-	import { pointTitle, statusLabels, toArea, toMarker, typeIcons, typeLabels } from '#lib/components/point-meta.ts';
+	import Pager from '#lib/components/Pager.svelte';
+	import {
+		pointTitle,
+		sourceLabels,
+		statusLabels,
+		toArea,
+		toMarker,
+		typeIcons,
+		typeLabels
+	} from '#lib/components/point-meta.ts';
 	import TambahTitikForm from '#lib/components/TambahTitikForm.svelte';
 	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { pointTypes } from '#lib/utils/titik.ts';
@@ -24,6 +40,8 @@
 	let selectedId = $state('');
 	let type = $state<PointType | ''>('');
 	let status = $state<PointStatus | ''>('');
+	let source = $state<PointSource | ''>('');
+	let pageNumber = $state(0);
 	let message = $state('');
 
 	const listed = $derived(
@@ -31,9 +49,13 @@
 			(point) =>
 				(point.status === 'aktif' || point.status === 'menunggu') &&
 				(!type || point.type === type) &&
-				(!status || point.status === status)
+				(!status || point.status === status) &&
+				(!source || point.source === source)
 		)
 	);
+	const pages = $derived(Math.max(1, Math.ceil(listed.length / 20)));
+	const current = $derived(Math.min(pageNumber, pages - 1));
+	const rows = $derived(listed.slice(current * 20, (current + 1) * 20));
 	const selected = $derived(titik.points.find((point) => point.id === selectedId) ?? null);
 	// Pos yang sudah punya penanda pos pengungsian tidak digambar dua kali.
 	const markers = $derived([
@@ -139,9 +161,18 @@
 						<option value="menunggu">{statusLabels.menunggu}</option>
 					</select>
 				</label>
+				<label>
+					Sumber
+					<select bind:value={source}>
+						<option value="">Semua</option>
+						{#each Object.entries(sourceLabels) as [value, label] (value)}
+							<option {value}>{label}</option>
+						{/each}
+					</select>
+				</label>
 			</div>
 			<ul>
-				{#each listed as point (point.id)}
+				{#each rows as point (point.id)}
 					{@const Icon = typeIcons[point.type]}
 					<li>
 						<button
@@ -160,6 +191,7 @@
 					<li class="muted">Belum ada titik yang cocok.</li>
 				{/each}
 			</ul>
+			<Pager bind:page={pageNumber} {pages} />
 		</section>
 
 		{@render children?.()}

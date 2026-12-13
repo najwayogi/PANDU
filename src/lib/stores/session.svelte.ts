@@ -31,7 +31,7 @@ class SessionStore {
 
 	/** Halaman pertama setelah masuk. */
 	get home() {
-		return this.role === 'operator' ? '/operator/verifikasi' : '/petugas/peta';
+		return this.role === 'operator' ? '/operator/tindakan' : '/petugas/peta';
 	}
 
 	/** Memeriksa masa berlaku; sesi kedaluwarsa langsung dibuang. */

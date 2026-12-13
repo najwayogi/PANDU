@@ -144,5 +144,10 @@ export const httpApi: PanduApi = {
 	createInstruction: (toUserIds, text) => post('/instructions', { toUserIds, text }),
 	ackInstruction: (instructionId, state) =>
 		post(`/instructions/${id(instructionId)}/ack`, { state }),
-	listAuditLog: (page = 1) => request(`/audit?page=${page}`)
+	listAuditLog: (page = 1, search = '') => request(`/audit?page=${page}&q=${id(search)}`),
+	// TODO(backend): keempatnya hanya untuk peran operator.
+	listAccounts: () => request('/accounts'),
+	updateAccount: (userId, patch) => sendPatch(`/accounts/${id(userId)}`, patch),
+	getSettings: () => request('/settings'),
+	saveSettings: (settings) => request('/settings', { method: 'PUT', body: body(settings) })
 };

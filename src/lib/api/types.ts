@@ -329,9 +329,45 @@ export interface AuditLog {
 	id: string;
 	actorId: string;
 	action: string;
-	targetType: 'titik' | 'evakuasi' | 'status-lokasi' | 'penugasan' | 'instruksi';
+	targetType:
+		| 'titik'
+		| 'evakuasi'
+		| 'status-lokasi'
+		| 'penugasan'
+		| 'instruksi'
+		| 'akun'
+		| 'pengaturan';
 	targetId: string;
 	at: string;
+}
+
+export type AccountState = 'menunggu' | 'aktif' | 'nonaktif';
+
+/** Akun petugas seperlunya saja: tanpa nomor, alamat, atau kata sandi. */
+export interface OfficerAccount {
+	userId: string;
+	name: string;
+	state: AccountState;
+	/** Wilayah tugas, teks bebas. */
+	area?: string;
+	createdAt: string;
+	lastSyncAt?: string;
+	online: boolean;
+}
+
+export interface AccountPatch {
+	/** 'aktif' juga berarti menyetujui akun yang menunggu. */
+	state?: 'aktif' | 'nonaktif';
+	area?: string;
+}
+
+export interface OperatorSettings {
+	/** Lokasi tanpa pembaruan lebih lama dari ini masuk "Perlu tindakan". */
+	staleMinutes: number;
+	/** Masa berlaku laporan hambatan yang disetujui. */
+	reportHours: number;
+	/** Wilayah atau gunung aktif. */
+	area: string;
 }
 
 export interface SyncQuery {
@@ -384,7 +420,12 @@ export interface PanduApi {
 	listInstructions(query?: SyncQuery): Promise<SyncResult<Instruction>>;
 	createInstruction(toUserIds: string[], text: string): Promise<Instruction>;
 	ackInstruction(id: string, state: 'terbaca' | 'diterima'): Promise<Instruction>;
-	listAuditLog(page?: number): Promise<{ items: AuditLog[]; total: number }>;
+	listAuditLog(page?: number, search?: string): Promise<{ items: AuditLog[]; total: number }>;
+	/** Khusus operator. */
+	listAccounts(): Promise<OfficerAccount[]>;
+	updateAccount(userId: string, patch: AccountPatch): Promise<OfficerAccount>;
+	getSettings(): Promise<OperatorSettings>;
+	saveSettings(settings: OperatorSettings): Promise<OperatorSettings>;
 
 	getVolcanoStatus(): Promise<VolcanoStatus>;
 	/** `areaId` = desa terdekat; koordinat pengguna tidak pernah dikirim. */

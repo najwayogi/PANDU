@@ -30,7 +30,10 @@ import {
 	type Assignment,
 	type AuditLog,
 	type EvacuationEvent,
+	type AccountState,
 	type Instruction,
+	type OfficerAccount,
+	type OperatorSettings,
 	type LocationStatus,
 	type MapPoint,
 	type PanduApi,
@@ -52,6 +55,8 @@ type StoredInstruction = Omit<Instruction, 'state'> & {
 	changedAt: string;
 };
 
+type StoredAccount = Pick<OfficerAccount, 'name' | 'state' | 'area' | 'createdAt'>;
+
 interface Db {
 	points: Record<string, MapPoint>;
 	events: EvacuationEvent[];
@@ -60,7 +65,20 @@ interface Db {
 	instructions: StoredInstruction[];
 	presence: Record<string, { name: string; lastSyncAt: string }>;
 	audit: AuditLog[];
+	accounts: Record<string, StoredAccount>;
+	settings: OperatorSettings;
 }
+
+const seedAccounts = (): Record<string, StoredAccount> => ({
+	'petugas-a': { name: '[Contoh] Petugas A', state: 'aktif', createdAt: minutesAgo(60) },
+	menunggu: { name: '[Contoh] Akun Menunggu', state: 'menunggu', createdAt: minutesAgo(30) }
+});
+
+const defaultSettings = (): OperatorSettings => ({
+	staleMinutes: config.staleMinutes,
+	reportHours: DEFAULT_REPORT_HOURS,
+	area: 'Gunung Semeru'
+});
 
 function seed(): Db {
 	const at = minutesAgo(60);
@@ -102,7 +120,9 @@ function seed(): Db {
 		assignments: [],
 		instructions: [],
 		presence: { 'petugas-a': { name: '[Contoh] Petugas A', lastSyncAt: minutesAgo(20) } },
-		audit: []
+		audit: [],
+		accounts: seedAccounts(),
+		settings: defaultSettings()
 	};
 }
 
@@ -110,7 +130,12 @@ const isDb = (v: unknown): v is Db | null => typeof v === 'object' && v !== null
 
 function readDb(): Db {
 	const saved = readStorage<Db | null>(DB_KEY, null, isDb);
-	if (saved) return saved;
+	// Data tiruan yang tersimpan dari versi sebelumnya belum punya akun dan pengaturan.
+	if (saved) {
+		saved.accounts ??= seedAccounts();
+		saved.settings ??= defaultSettings();
+		return saved;
+	}
 	const db = seed();
 	writeStorage(DB_KEY, db);
 	return db;
@@ -223,6 +248,32 @@ function instructionFor(item: StoredInstruction, actor: Actor): Instruction {
 	return { ...rest, state };
 }
 
+function toAccount(db: Db, userId: string): OfficerAccount {
+	const lastSyncAt = db.presence[userId]?.lastSyncAt;
+	return {
+		userId,
+		...db.accounts[userId],
+		lastSyncAt,
+		online: !!lastSyncAt && Date.now() - Date.parse(lastSyncAt) < ONLINE_MS
+	};
+}
+
+/**
+ * Pemeriksaan akun saat petugas masuk. Di tiruan, nama yang belum dikenal langsung aktif;
+ * backend WAJIB hanya menerima akun yang sudah disetujui operator.
+ */
+export function signInAccount(userId: string, name: string): void {
+	mutate((db) => {
+		const state: AccountState = db.accounts[userId]?.state ?? 'aktif';
+		if (state === 'menunggu') {
+			throw new ApiError('pending-approval', 'Akun Anda menunggu persetujuan.');
+		}
+		if (state === 'nonaktif') throw new ApiError('forbidden', 'Akun Anda dinonaktifkan.');
+		db.accounts[userId] ??= { name, state, createdAt: now() };
+		db.presence[userId] = { name: db.accounts[userId].name, lastSyncAt: now() };
+	});
+}
+
 type FieldMethods =
 	| 'listPoints'
 	| 'createPoint'
@@ -244,7 +295,11 @@ type FieldMethods =
 	| 'listInstructions'
 	| 'createInstruction'
 	| 'ackInstruction'
-	| 'listAuditLog';
+	| 'listAuditLog'
+	| 'listAccounts'
+	| 'updateAccount'
+	| 'getSettings'
+	| 'saveSettings';
 
 export const fieldMock: Pick<PanduApi, FieldMethods> = {
 	listPoints: (role, query) =>
@@ -410,7 +465,7 @@ export const fieldMock: Pick<PanduApi, FieldMethods> = {
 					} else {
 						const expires =
 							point.type === 'hambatan' && (point.source === 'warga' || point.source === 'sms');
-						const hours = options.expiresInHours ?? DEFAULT_REPORT_HOURS;
+						const hours = options.expiresInHours ?? db.settings.reportHours;
 						if (expires && !(hours > 0 && hours <= 24 * 30)) throw invalid('Masa berlaku tidak sah.');
 						touch(point, actor, {
 							...verified,
@@ -573,6 +628,7 @@ export const fieldMock: Pick<PanduApi, FieldMethods> = {
 			(_, actor) =>
 				mutate((db) => {
 					if (!userId || !locationIds.length) throw invalid('Pilih petugas dan lokasi.');
+					if (db.accounts[userId]?.state !== 'aktif') throw invalid('Akun petugas tidak aktif.');
 					locationIds.forEach((id) => findLocation(db, id, ['desa', 'area_kritis', 'posko']));
 					const item: Assignment = {
 						id: crypto.randomUUID(),
@@ -660,13 +716,87 @@ export const fieldMock: Pick<PanduApi, FieldMethods> = {
 			'petugas'
 		),
 
-	listAuditLog: (page = 1) =>
+	listAuditLog: (page = 1, search = '') =>
 		guarded(() => {
-			const all = readDb().audit;
+			const db = readDb();
+			const wanted = search.trim().toLowerCase();
+			// Cocokkan juga nama petugas dan nama titik, bukan hanya ID.
+			const all = db.audit.filter((entry) =>
+				[
+					entry.action,
+					entry.targetType,
+					entry.actorId,
+					db.accounts[entry.actorId]?.name,
+					db.accounts[entry.targetId]?.name,
+					db.points[entry.targetId]?.name
+				]
+					.join(' ')
+					.toLowerCase()
+					.includes(wanted)
+			);
 			const end = all.length - (Math.max(1, page) - 1) * PAGE_SIZE;
 			return {
 				items: all.slice(Math.max(0, end - PAGE_SIZE), Math.max(0, end)).reverse(),
 				total: all.length
 			};
-		}, 'operator')
+		}, 'operator'),
+
+	listAccounts: () =>
+		guarded(() => {
+			const db = readDb();
+			return Object.keys(db.accounts).map((userId) => toAccount(db, userId));
+		}, 'operator'),
+
+	updateAccount: (userId, patch) =>
+		guarded(
+			(_, actor) =>
+				mutate((db) => {
+					const account = db.accounts[userId];
+					if (!account) throw new ApiError('not-found', 'Akun tidak ditemukan.');
+					if (patch.area !== undefined) {
+						const area = patch.area.trim();
+						if (area.length > 60) throw invalid('Wilayah maksimal 60 karakter.');
+						account.area = area || undefined;
+						log(db, actor.userId, 'ubah wilayah', 'akun', userId);
+					}
+					if (patch.state) {
+						if (patch.state !== 'aktif' && patch.state !== 'nonaktif') {
+							throw invalid('Status akun tidak sah.');
+						}
+						account.state = patch.state;
+						const action = patch.state === 'aktif' ? 'aktifkan' : 'nonaktifkan';
+						log(db, actor.userId, action, 'akun', userId);
+					}
+					return toAccount(db, userId);
+				}),
+			'operator'
+		),
+
+	getSettings: () => guarded(() => readDb().settings, 'operator'),
+
+	saveSettings: (input) =>
+		guarded(
+			(_, actor) =>
+				mutate((db) => {
+					const area = input.area.trim();
+					const whole = (n: number, min: number, max: number) =>
+						Number.isInteger(n) && n >= min && n <= max;
+					if (
+						!whole(input.staleMinutes, 5, 1440) ||
+						!whole(input.reportHours, 1, 720) ||
+						area.length < 2 ||
+						area.length > 60
+					) {
+						throw invalid('Pengaturan tidak sah.');
+					}
+					db.settings = {
+						staleMinutes: input.staleMinutes,
+						reportHours: input.reportHours,
+						area
+					};
+					log(db, actor.userId, 'simpan', 'pengaturan', 'operator');
+					return db.settings;
+				}),
+			'operator'
+		)
 };

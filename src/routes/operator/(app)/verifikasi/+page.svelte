@@ -1,9 +1,15 @@
 <script lang="ts">
-	import type { MapPoint } from '#lib/api/types.ts';
+	import { page } from '$app/state';
+	import { verifyPoint } from '#lib/api/client.ts';
+	import { config } from '#lib/api/config.ts';
+	import { ApiError, type MapPoint } from '#lib/api/types.ts';
+	import SmsInput from '#lib/components/operator/SmsInput.svelte';
+	import Pager from '#lib/components/Pager.svelte';
 	import { pointTitle, sourceLabels, typeIcons } from '#lib/components/point-meta.ts';
 	import TinjauTitik from '#lib/components/TinjauTitik.svelte';
 	import { clock } from '#lib/stores/clock.svelte.ts';
 	import { titik } from '#lib/stores/titik.svelte.ts';
+	import { groupReports, type ReportGroup } from '#lib/utils/dasbor.ts';
 	import { ageMinutes } from '#lib/utils/time.ts';
 
 	const PER_PAGE = 20;
@@ -13,15 +19,14 @@
 	let selected = $state.raw<MapPoint | null>(null);
 	let message = $state('');
 
-	// Yang paling lama menunggu ditangani lebih dulu.
-	const waiting = $derived(
-		titik.points
-			.filter((point) => point.status === 'menunggu')
-			.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-	);
+	// Yang paling lama menunggu ditangani lebih dulu; laporan berdekatan jadi satu entri.
+	const groups = $derived(groupReports(titik.points, config.duplicateRadiusM));
 	const found = $derived(
-		waiting.filter((point) => pointTitle(point).toLowerCase().includes(search.trim().toLowerCase()))
+		groups.filter((group) =>
+			pointTitle(group.lead).toLowerCase().includes(search.trim().toLowerCase())
+		)
 	);
+	const selectedGroup = $derived(groups.find((group) => group.lead.id === selected?.id));
 	const pages = $derived(Math.max(1, Math.ceil(found.length / PER_PAGE)));
 	const current = $derived(Math.min(pageNumber, pages - 1));
 	const rows = $derived(found.slice(current * PER_PAGE, (current + 1) * PER_PAGE));
@@ -35,6 +40,36 @@
 		selected = null;
 		message = text;
 	}
+
+	// Tautan dari "Perlu tindakan" membuka entrinya langsung.
+	let linked = '';
+	$effect(() => {
+		const id = page.url.searchParams.get('id');
+		if (!id || id === linked) return;
+		const point = groups.flatMap((group) => group.members).find((item) => item.id === id);
+		if (!point) return;
+		linked = id;
+		open(point);
+	});
+
+	let merging = $state(false);
+
+	async function mergeGroup({ lead, members }: ReportGroup) {
+		if (merging) return;
+		merging = true;
+		let text = 'Laporan digabung menjadi satu entri.';
+		try {
+			for (const member of members) {
+				if (member.id === lead.id) continue;
+				await verifyPoint(member.id, 'merge', { ifVersion: member.version, mergeIntoId: lead.id });
+			}
+		} catch (cause) {
+			text = cause instanceof ApiError ? cause.message : 'Gagal menggabungkan.';
+		}
+		await titik.sync();
+		merging = false;
+		close(text);
+	}
 </script>
 
 <svelte:head>
@@ -42,7 +77,8 @@
 </svelte:head>
 
 <div class="stack">
-	<h2>Perlu diverifikasi ({waiting.length})</h2>
+	<h2>Perlu diverifikasi ({groups.length})</h2>
+	<SmsInput />
 	{#if message}<p class="card-inner" role="status">{message}</p>{/if}
 	{#if titik.error}<p class="card-inner" role="alert">{titik.error} Menampilkan data tersimpan.</p>{/if}
 
@@ -53,7 +89,8 @@
 				<input type="search" bind:value={search} maxlength="60" />
 			</label>
 			<ul>
-				{#each rows as point (point.id)}
+				{#each rows as group (group.lead.id)}
+					{@const point = group.lead}
 					{@const Icon = typeIcons[point.type]}
 					<li>
 						<button
@@ -63,6 +100,11 @@
 						>
 							<Icon width="20" height="20" aria-hidden="true" />
 							<span class="grow">{pointTitle(point)}</span>
+							{#if group.count > 1}
+								<span class="chip">
+									dilaporkan {group.count} kali{group.members.length > 1 ? ` dalam ${group.spanMinutes} menit` : ''}
+								</span>
+							{/if}
 							<span class="chip">{sourceLabels[point.source]}</span>
 							<span class="muted">{Math.floor(ageMinutes(point.createdAt, clock.now))} menit lalu</span>
 						</button>
@@ -71,31 +113,21 @@
 					<li class="card-inner">Tidak ada yang menunggu verifikasi.</li>
 				{/each}
 			</ul>
-			{#if pages > 1}
-				<div class="pager">
-					<button
-						type="button"
-						class="btn btn-secondary"
-						disabled={current === 0}
-						onclick={() => (pageNumber = current - 1)}
-					>
-						Sebelumnya
-					</button>
-					<span>Halaman {current + 1} dari {pages}</span>
-					<button
-						type="button"
-						class="btn btn-secondary"
-						disabled={current === pages - 1}
-						onclick={() => (pageNumber = current + 1)}
-					>
-						Berikutnya
-					</button>
-				</div>
-			{/if}
+			<Pager bind:page={pageNumber} {pages} />
 		</section>
 
 		{#if selected}
-			<div class="drawer">
+			<div class="drawer stack">
+				{#if selectedGroup && selectedGroup.members.length > 1}
+					<button
+						type="button"
+						class="btn btn-secondary"
+						disabled={merging}
+						onclick={() => mergeGroup(selectedGroup)}
+					>
+						Gabungkan {selectedGroup.members.length} laporan berdekatan
+					</button>
+				{/if}
 				{#key selected}
 					<TinjauTitik point={selected} onclose={close} />
 				{/key}
@@ -148,13 +180,6 @@
 	.search input {
 		display: block;
 		width: 100%;
-	}
-	.pager {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
 	}
 	@media (min-width: 1024px) {
 		.layout.open {

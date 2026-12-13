@@ -47,7 +47,11 @@ export const {
 	listInstructions,
 	createInstruction,
 	ackInstruction,
-	listAuditLog
+	listAuditLog,
+	listAccounts,
+	updateAccount,
+	getSettings,
+	saveSettings
 } = api;
 
 export type ShelterInfo = Omit<Shelter, 'distanceKm'>;

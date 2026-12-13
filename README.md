@@ -21,7 +21,7 @@ Gunung Semeru. Repositori ini hanya **frontend**.
 | 1 | Types, API, mock, util (poligon, parser SMS, total evakuasi) | Selesai |
 | 2 | Tambah titik di peta dan alur verifikasi | Selesai |
 | 3 | Lapor hambatan warga (antrean lokal dan SMS) | Selesai |
-| 4 | Dashboard operator | Belum |
+| 4 | Dashboard operator | Selesai |
 | 5 | Sinkronisasi, presence, perapian | Belum |
 
 Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya dipindahkan.
@@ -42,8 +42,7 @@ Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya 
   diberi masa berlaku dalam jam.
 - **Warga** (`/peta`) hanya melihat posko, desa, dan hambatan `aktif`, dengan label "Data lapangan,
   diverifikasi [waktu], bukan data resmi".
-- **Belum ada:** pengelompokan laporan berdekatan dan input SMS (Tahap 4), ubah data titik lengkap
-  oleh operator (Tahap 4, saat ini hanya arsipkan), navigasi petugas 4 tab (Tahap 5).
+- **Belum ada:** navigasi petugas 4 tab (Tahap 5).
 
 ### Laporan hambatan warga (Tahap 3)
 
@@ -58,6 +57,24 @@ Data desa, pos, dan fasilitas lama tetap dipakai layar evakuasi sampai layarnya 
 - **Anti-spam (sisi klien, mudah diakali):** validasi jenis, wilayah, dan panjang catatan; maksimal 5
   laporan per jam per perangkat. `verifyHuman()` (`lib/utils/verify-human.ts`) masih kosong dan
   dipanggil saat pengiriman.
+
+### Dashboard operator (Tahap 4)
+
+Desktop lebih dulu; di layar kecil sidebar menjadi tombol Menu. Strip atas menampilkan status MAGMA,
+petugas online, dan petugas yang tertinggal lebih dari 10 menit.
+
+| Halaman (`/operator/…`) | Isi |
+| --- | --- |
+| `tindakan` | Menunggu verifikasi (laporan berdekatan sejenis jadi satu entri), butuh bantuan, konflik data, lokasi tanpa pembaruan, posko ≥ 90%, penugasan/instruksi belum diterima |
+| `peta` | Semua titik, filter jenis, status, dan sumber |
+| `verifikasi` | Laci detail, gabung laporan, dan formulir tempel SMS dengan pratinjau serta galat per bagian |
+| `evakuasi` | Progres per zona (KRB III, II, I) dan lokasi, kontribusi per petugas, koreksi (delta negatif). Persentase hanya bila perkiraan jumlah warga terisi |
+| `petugas` | Setujui, nonaktifkan, wilayah, terakhir sinkron |
+| `lokasi` | Tambah, ubah (`ifVersion`), arsipkan; impor/ekspor CSV (maks. 200 KB, 500 baris, galat per baris). Impor selalu menambah titik baru, tidak memperbarui |
+| `penugasan`, `instruksi` | Kirim ke petugas; templat WhatsApp hanya untuk disalin, tidak ada kirim massal ke warga |
+| `log`, `pengaturan` | Log hanya baca; ambang data kedaluwarsa, masa berlaku laporan, wilayah |
+
+Perubahan dari perangkat lain muncul pada penyegaran berkala; sinkronisasi penuh dibuat di Tahap 5.
 
 ## Menjalankan
 
@@ -97,13 +114,15 @@ src/
     components/      komponen UI
     data/            data lokal: desa, kontak, panduan, SOP, label fasilitas, zona ilustrasi
     stores/          lokasi, data warga, sesi dan data petugas, pengaturan, peta offline, jaringan, jam
-    utils/           jarak dan arah, waktu/kedaluwarsa, salin teks, localStorage aman
+    utils/           jarak dan arah, waktu/kedaluwarsa, salin teks, localStorage aman, poligon,
+                     parser SMS, CSV, hitungan dashboard
   routes/
     intro/           pengenalan 3 slide
     (warga)/         beranda, peta, bantuan, pengaturan, lapor (tanpa login)
     masuk/           masuk petugas dan operator
     petugas/(app)/   peta, evakuasi, lokasi, sop, pesan (dijaga guard sesi)
-    operator/(app)/  verifikasi, peta (dijaga guard peran operator)
+    operator/(app)/  tindakan, peta, verifikasi, evakuasi, petugas, lokasi, penugasan,
+                     instruksi, log, pengaturan (dijaga guard peran operator)
 static/              manifest.webmanifest dan ikon placeholder
 ```
 
@@ -226,7 +245,9 @@ Data yang sering berubah menerima `since` dan `If-None-Match`; balasan berisi
 | `sendHeartbeat` / `listPresence` | `POST /presence/heartbeat`, `GET /presence` |
 | `listAssignments` / `createAssignment` / `ackAssignment` | `GET`, `POST /assignments`, `POST /assignments/:id/ack` |
 | `listInstructions` / `createInstruction` / `ackInstruction` | `GET`, `POST /instructions`, `POST /instructions/:id/ack` |
-| `listAuditLog` | `GET /audit?page=` |
+| `listAuditLog` | `GET /audit?page=&q=` |
+| `listAccounts` / `updateAccount` | `GET /accounts`, `PATCH /accounts/:id` (operator) |
+| `getSettings` / `saveSettings` | `GET /settings`, `PUT /settings` (operator) |
 
 TODO backend: otorisasi per peran, validasi ulang semua input, SSE (klien dibuat di Tahap 5),
 pembatasan laju, verifikasi manusia, gateway SMS, penyaringan data warga (tanpa identitas petugas).

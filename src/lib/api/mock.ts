@@ -11,7 +11,7 @@ import {
 	respond,
 	scenario
 } from './mock-core.ts';
-import { fieldMock } from './mock-lapangan.ts';
+import { fieldMock, signInAccount } from './mock-lapangan.ts';
 import {
 	ApiError,
 	type AlertLevel,
@@ -118,9 +118,6 @@ export const mockApi: PanduApi = {
 			if (!name || password.length < 8) {
 				throw new ApiError('invalid-credentials', 'Nama pengguna atau kata sandi salah.');
 			}
-			if (name.toLowerCase() === 'menunggu') {
-				throw new ApiError('pending-approval', 'Akun Anda menunggu persetujuan.');
-			}
 			const session = {
 				// Aturan TIRUAN: nama berawalan "operator" masuk sebagai operator.
 				role: name.toLowerCase().startsWith('operator') ? ('operator' as const) : ('petugas' as const),
@@ -128,6 +125,7 @@ export const mockApi: PanduApi = {
 				displayName: `${name}`,
 				expiresAt: minutesAgo(-60 * 8)
 			};
+			if (session.role === 'petugas') signInAccount(name.toLowerCase(), name);
 			writeStorage(SESSION_KEY, {
 				officer: session.displayName,
 				userId: name.toLowerCase(),

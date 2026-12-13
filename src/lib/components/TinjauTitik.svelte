@@ -7,6 +7,7 @@
 	import { pointTitle, sourceLabels, toArea, toMarker } from '#lib/components/point-meta.ts';
 	import { krbLabels, rings } from '#lib/data/peta-contoh.ts';
 	import { clock } from '#lib/stores/clock.svelte.ts';
+	import { dasbor } from '#lib/stores/dasbor.svelte.ts';
 	import { titik } from '#lib/stores/titik.svelte.ts';
 	import { distanceKm, formatDistance } from '#lib/utils/geo.ts';
 	import { zoneAt } from '#lib/utils/poligon.ts';
@@ -23,7 +24,7 @@
 
 	let reason = $state('');
 	let mergeIntoId = $state('');
-	let hours = $state<number | null>(24);
+	let hours = $state<number | null>(dasbor.settings?.reportHours ?? 24);
 	let zoneChecked = $state(false);
 	let error = $state('');
 	let conflict = $state(false);

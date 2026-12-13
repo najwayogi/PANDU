@@ -3,7 +3,7 @@
 **Pemetaan Arah & Navigasi Darurat Utama.** PWA mobile-first untuk tanggap darurat erupsi
 Gunung Semeru. Repositori ini hanya **frontend**.
 
-> Aplikasi ini bukan kanal peringatan resmi PVMBG. Seluruh data bawaan adalah **data contoh**.
+> Aplikasi ini bukan kanal peringatan resmi. Seluruh data bawaan adalah **data contoh**.
 
 ## Status pengerjaan
 
